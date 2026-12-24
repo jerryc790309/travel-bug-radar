@@ -225,7 +225,20 @@
     "a904212ec3e67601f86504c2645ca461",
     "cf78131d5bc8056c0d65066fb170a2df",
     "5e419e032ef0761f70d8bc61e8b02240",
-    "c0f8a7522232191a7e54ff917135b5d3"
+    "c0f8a7522232191a7e54ff917135b5d3",
+    "dd27ae424f6d9c9b6cfb36d79213f3be",
+    "6515b2753f392cdedf103a8cd397e90a",
+    "a032a4533312727be275524617d2aa80",
+    "afee8edd1633d60c4008c95f22264083",
+    "001b7a2f514cbf635b0ebe4665e6807e",
+    "1cfafc21b7e6ab8c91546e177f16dfc5",
+    "c12b10c7c8b6f92ae569319913dc54d4",
+    "6a45fb37e18893c962d6b251ae0a9f3f",
+    "65e11c40943d69906d28f2c866976a3f",
+    "5316d9fd5664784beb69a75aa72f5232",
+    "203cf8982c1cc7ea237ef26a19e15275",
+    "858f9ebe2b9ba6330a920fb2de0aa35a",
+    "a9794f398cc2e7a5e4b238c8047e2b0d"
   ],
   "initialized_sources": [
     "Bitcoin Magazine",
@@ -241,5 +254,10 @@
     "鏈新聞 ABMedia (GNews繞道)"
   ],
   "last_daily_summary_date": "2026-12-24",
-  "alerted_moves": {}
+  "alerted_moves": {
+    "BTC": {
+      "ts": 1798131083,
+      "pct": 6.3
+    }
+  }
 }
