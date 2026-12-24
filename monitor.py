@@ -1,4 +1,5 @@
 import hashlib
+import html
 import json
 import os
 import re
@@ -12,11 +13,12 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 SEEN_FILE = "seen_ids.json"
 IS_MANUAL_RUN = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
 
-# Gemini API 免費層模型自動備援順序（優先用高速低延遲模型）
+# Gemini API 免費層模型順序：優先使用最聰明的 Gemini Helium，限流時自動往下備援
 GEMINI_MODELS = [
-    "gemini-3.5-flash-lite",
-    "gemini-3.8-flash",
     "gemini-helium",
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.5-flash-lite",
 ]
 
 # 舊版已確認成功讀取的來源（無痛升級不洗版）
@@ -201,7 +203,9 @@ HEADERS = {
 
 
 def strip_html(text: str) -> str:
-    clean = re.sub(r"<[^>]+>", " ", text or "")
+    clean = html.unescape(text or "")
+    clean = re.sub(r"<[^>]+>", " ", clean)
+    clean = html.unescape(clean)
     clean = re.sub(r"\s+", " ", clean).strip()
     return clean
 
@@ -221,11 +225,13 @@ def summarize_with_gemini(title: str, summary: str, tag: str):
     if not GEMINI_API_KEY:
         return None, "未設定 GEMINI_API_KEY"
 
-    clean_summary = strip_html(summary)[:800]
+    clean_summary = strip_html(summary)[:900]
     prompt = (
-        "請用「繁體中文（台灣用語，絕對禁止簡體中文與中國大陸用語）」將以下旅遊／機票／飯店情報總結成「剛好一句話」（約 35～65 字）。\n"
-        "請直接點出：航空／飯店／訂房網名稱、具體優惠內容或 Bug 價格／折扣／會籍條件，以及對台灣出發旅客的關鍵提醒（例如需外站接駁、限特定卡片或地區）。\n"
-        "輸出規範：只要輸出那一句話本身，不要加前綴標題、不要引號、不要分段。\n\n"
+        "你是專為台灣常客服務的機票與飯店情報精算師。請用「繁體中文（台灣用語，絕對禁止簡體中文與中國大陸用語）」"
+        "將以下情報精準總結成「剛好一句話」（約 40～75 字）。\n"
+        "請直接點出：1) 具體航空／飯店／訂房網與優惠內容（價格、折扣或會籍資格）；"
+        "2) 對台灣出發旅客的實戰判斷或關鍵門檻（例如是否需買外站接駁票、限定歐美信用卡／居民、或僅一般新聞非真 Bug）。\n"
+        "輸出規範：只輸出那一句話本身，不要加任何標題前綴、引號、條列或換行。\n\n"
         f"分類：{tag}\n"
         f"標題：{title}\n"
         f"內文摘要：{clean_summary}"
@@ -235,7 +241,7 @@ def summarize_with_gemini(title: str, summary: str, tag: str):
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
             "temperature": 0.2,
-            "maxOutputTokens": 1024,
+            "maxOutputTokens": 4096,
         },
     }
     headers = {
@@ -247,7 +253,7 @@ def summarize_with_gemini(title: str, summary: str, tag: str):
     for model in GEMINI_MODELS:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         try:
-            resp = requests.post(url, headers=headers, json=payload, timeout=20)
+            resp = requests.post(url, headers=headers, json=payload, timeout=30)
             if resp.status_code == 200:
                 data = resp.json()
                 candidates = data.get("candidates") or []
@@ -257,7 +263,7 @@ def summarize_with_gemini(title: str, summary: str, tag: str):
                     text_parts = [p.get("text", "") for p in parts if not p.get("thought") and p.get("text")]
                     result_text = re.sub(r"\s+", " ", " ".join(text_parts)).strip(" 「」\"'")
                     if result_text:
-                        return result_text[:220], model
+                        return result_text[:240], model
                 last_err = f"{model}: 回傳空內容"
             elif resp.status_code in (400, 401, 403):
                 last_err = f"金鑰無效或無權限 (HTTP {resp.status_code})"
@@ -333,6 +339,7 @@ def classify_entry(title: str, summary: str, mode: str):
 
 
 def build_embed(tag: str, color: int, source: str, title: str, link: str, summary: str, ai_summary: str = "") -> dict:
+    clean_title = strip_html(title) or "無標題"
     clean_summary = strip_html(summary)
     if ai_summary:
         short_orig = clean_summary[:120] + ("..." if len(clean_summary) > 120 else "")
@@ -345,7 +352,7 @@ def build_embed(tag: str, color: int, source: str, title: str, link: str, summar
 
     embed = {
         "author": {"name": f"{tag}｜{source}"},
-        "title": (title or "無標題")[:250],
+        "title": clean_title[:250],
         "description": desc,
         "color": color,
     }
@@ -383,6 +390,10 @@ def main():
     new_ids = []
 
     for source_name, url, mode in FEEDS:
+        # Google News 來源間隔 1 秒抓取，降低被限流機率
+        if "news.google.com" in url:
+            time.sleep(1.0)
+
         try:
             resp = requests.get(url, headers=HEADERS, timeout=15)
             resp.raise_for_status()
@@ -409,7 +420,6 @@ def main():
             summary = entry.get("summary", "") or entry.get("description", "")
 
             if entry_hash in seen_set:
-                # 手動測試時若沒有新文章，挑 1 則近期命中情報用來展示 AI 一句話摘要效果
                 if IS_MANUAL_RUN and manual_demo_item is None:
                     demo_res = classify_entry(title, summary, mode)
                     if demo_res:
@@ -442,7 +452,7 @@ def main():
 
     ai_status_text = "未設定 GEMINI_API_KEY（目前僅顯示原文摘錄）" if not GEMINI_API_KEY else "待命中情報時自動觸發"
 
-    # 1. 準備體檢卡片與示範卡片（首次啟動、有新來源上線、或手動按 Run workflow）
+    # 1. 準備體檢卡片與示範卡片
     if is_first_run or newly_initialized or IS_MANUAL_RUN:
         preview_items = new_source_samples[:2]
         if IS_MANUAL_RUN and not preview_items and not matched_alerts and manual_demo_item:
@@ -453,7 +463,7 @@ def main():
             ai_text, ai_meta = summarize_with_gemini(title, summary, tag)
             if ai_text:
                 ai_status_text = f"運作正常（模型：{ai_meta}）"
-                time.sleep(1.0)
+                time.sleep(1.5)
             elif GEMINI_API_KEY:
                 ai_status_text = f"呼叫異常（{ai_meta}）"
             preview_embeds.append(build_embed(tag, color, src, title, link, summary, ai_summary=ai_text or ""))
@@ -477,13 +487,13 @@ def main():
         send_discord([status_embed] + preview_embeds)
         print("狀態體檢卡片已發送至 Discord。")
 
-    # 2. 正式推播既有來源的新警報（單次上限 10 則，每則自動附 AI 一句話總結）
+    # 2. 正式推播既有來源的新警報（單次上限 10 則）
     print(f"本次命中 {len(matched_alerts)} 則新情報。")
     for tag, color, src, title, link, summary in matched_alerts[:10]:
         ai_text, _ = summarize_with_gemini(title, summary, tag)
         embed = build_embed(tag, color, src, title, link, summary, ai_summary=ai_text or "")
         send_discord([embed])
-        time.sleep(1.5)
+        time.sleep(2.0)
 
 
 if __name__ == "__main__":
