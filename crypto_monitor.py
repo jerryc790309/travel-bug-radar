@@ -73,19 +73,19 @@ def gnews_rss(query: str, lang: str = "en") -> str:
 
 
 # ==============================================================================
-# 加密貨幣一手媒體與產業大事件情報源（全免登入、雲端穩抓）
+# 加密貨幣一手媒體與產業大事件情報源（共 11 源，雲端穩抓不封鎖）
 # ==============================================================================
 CRYPTO_FEEDS = [
-    # 英文主流加密媒體
-    ("CoinDesk", "https://www.coindesk.com/arc/outboundfeeds/rss/", "media"),
+    # 英文主流加密媒體（CoinDesk 改走 Google News 繞道避開 429 限流）
+    ("CoinDesk (GNews繞道)", gnews_rss("site:coindesk.com when:2d"), "gnews_macro"),
     ("Cointelegraph", "https://cointelegraph.com/rss", "media"),
     ("Decrypt", "https://decrypt.co/feed", "media"),
     ("Blockworks", "https://blockworks.co/feed", "media"),
     ("The Block", "https://www.theblock.co/rss.xml", "media"),
     ("Bitcoin Magazine", "https://bitcoinmagazine.com/.rss/full/", "media"),
-    # 台灣繁中加密媒體（若被 Cloudflare 擋會自動跳過並由 GNews 補位）
+    # 台灣繁中加密媒體（ABMedia 改走 Google News 繞道避開 403 封鎖）
     ("動區 BlockTempo", "https://www.blocktempo.com/feed/", "media"),
-    ("鏈新聞 ABMedia", "https://abmedia.io/feed", "media"),
+    ("鏈新聞 ABMedia (GNews繞道)", gnews_rss("site:abmedia.io when:3d", lang="zh-TW"), "gnews_tw"),
     # Google News 精準鎖定持倉催化劑、監管／ETF 資金流與黑天鵝風險
     (
         "GNews 持倉幣種重大催化劑",
@@ -228,7 +228,7 @@ def discover_gemini_models():
     detected = []
 
     try:
-        resp = requests.get(url, headers=headers, timeout=15)
+        resp = requests.get(url, headers=headers, timeout=10)
         if resp.status_code == 200:
             for item in resp.json().get("models") or []:
                 if "generateContent" not in (item.get("supportedGenerationMethods") or []):
@@ -243,6 +243,8 @@ def discover_gemini_models():
                 if ver_match and float(ver_match.group(1)) < 2.5:
                     continue
                 detected.append(name)
+        else:
+            print(f"[WARN] 查詢 Gemini 模型清單受限 (HTTP {resp.status_code})，改用預設清單")
     except Exception as e:
         print(f"[WARN] 查詢 Gemini 模型清單失敗: {e}")
 
@@ -250,9 +252,11 @@ def discover_gemini_models():
         return list(FALLBACK_GEMINI_MODELS)
 
     ranked = sorted(set(detected), key=score_model_name, reverse=True)
-    candidates = ranked[:10]
+    candidates = ranked[:6]
     if "gemini-3.5-flash-lite" not in candidates:
         candidates.append("gemini-3.5-flash-lite")
+
+    print(f"[INFO] 偵測到 Gemini 候選模型順序: {', '.join(candidates)}")
     return candidates
 
 
@@ -279,7 +283,7 @@ def ask_gemini(prompt: str, candidate_models: list, max_chars: int = 340, preser
 
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         try:
-            resp = requests.post(url, headers=headers, json=payload, timeout=35)
+            resp = requests.post(url, headers=headers, json=payload, timeout=25)
             if resp.status_code == 200:
                 candidates = resp.json().get("candidates") or []
                 if candidates:
@@ -291,15 +295,21 @@ def ask_gemini(prompt: str, candidate_models: list, max_chars: int = 340, preser
                     else:
                         result_text = re.sub(r"\s+", " ", raw_out).strip(" 「」\"'")
                     if result_text:
+                        print(f"[OK] Gemini 回應成功: {model}")
                         return result_text[:max_chars], model
+                FAILED_MODELS_THIS_RUN.add(model)
                 last_err = f"{model}(空回傳)"
+                print(f"[WARN] Gemini 跳過 {last_err}")
             elif resp.status_code == 401:
                 return None, "API Key 無效 (HTTP 401)"
             else:
                 FAILED_MODELS_THIS_RUN.add(model)
                 last_err = f"{model}(HTTP {resp.status_code})"
-        except Exception as e:
-            last_err = f"{model}({e})"
+                print(f"[WARN] Gemini 跳過 {last_err}")
+        except requests.exceptions.RequestException as e:
+            FAILED_MODELS_THIS_RUN.add(model)
+            last_err = f"{model}(逾時/連線異常)"
+            print(f"[WARN] Gemini 跳過 {last_err}: {e}")
 
     return None, last_err
 
@@ -310,7 +320,7 @@ def summarize_crypto_news(title: str, summary: str, category: str, candidate_mod
         "你是專注於加密貨幣市場、公鏈生態與總經流動性的資深研究員。"
         "請用「繁體中文（台灣用語，絕對禁止簡體中文與中國大陸用語）」將以下快訊濃縮成「剛好一句話」（約 45～80 字）。\n"
         "格式要求：開頭先標示一個影響標籤（五選一：[資安風險]、[監管與ETF]、[生態催化劑]、[總經流動性]、[短線雜訊]），"
-        "接著直接點出涉及項目、核心事實，以及對市場或持倉幣種（BTC/ETH/BNB/SOL/XRP/XLM/LINK/DOGE/ADA）的實質影響（客觀陳述，不要給買賣操作建議）。\n"
+        "接著直接點出涉及幣種或專案、核心事實，以及對市場或持倉幣種（BTC/ETH/BNB/SOL/XRP/XLM/LINK/DOGE/ADA）的實質影響（客觀陳述，不要給買賣操作建議）。\n"
         "只輸出那一句話，不要換行或加引號。\n\n"
         f"類別：{category}\n"
         f"標題：{title}\n"
@@ -369,7 +379,7 @@ def fetch_crypto_prices():
             "https://api.coingecko.com/api/v3/coins/markets"
             f"?vs_currency=usd&ids={ids_param}&price_change_percentage=24h,7d"
         )
-        resp = requests.get(url, headers={"User-Agent": "CryptoRadar/1.0"}, timeout=15)
+        resp = requests.get(url, headers={"User-Agent": "CryptoRadar/1.1"}, timeout=10)
         if resp.status_code == 200:
             id_to_sym = {v: k for k, v in COINGECKO_IDS.items()}
             for item in resp.json():
@@ -420,7 +430,7 @@ def fetch_market_mood():
     mood = {}
     # 1. Alternative.me 恐懼與貪婪指數
     try:
-        r = requests.get("https://api.alternative.me/fng/?limit=2", timeout=12)
+        r = requests.get("https://api.alternative.me/fng/?limit=2", timeout=10)
         if r.status_code == 200:
             data = r.json().get("data") or []
             if data:
@@ -442,7 +452,7 @@ def fetch_market_mood():
 
     # 2. CoinGecko 全球加密總市值與 BTC 市佔率
     try:
-        r = requests.get("https://api.coingecko.com/api/v3/global", headers={"User-Agent": "CryptoRadar/1.0"}, timeout=12)
+        r = requests.get("https://api.coingecko.com/api/v3/global", headers={"User-Agent": "CryptoRadar/1.1"}, timeout=10)
         if r.status_code == 200:
             g = r.json().get("data") or {}
             btc_dom = (g.get("market_cap_percentage") or {}).get("btc")
@@ -500,13 +510,14 @@ def fetch_crypto_news(seen_set: set, initialized_sources: set, is_first_run: boo
 
     for src_name, url, mode in CRYPTO_FEEDS:
         if "news.google.com" in url:
-            time.sleep(1.0)
+            time.sleep(0.5)
 
         try:
-            resp = requests.get(url, headers=NEWS_HEADERS, timeout=15)
+            resp = requests.get(url, headers=NEWS_HEADERS, timeout=10)
             resp.raise_for_status()
             feed = feedparser.parse(resp.content)
             if not feed.entries:
+                print(f"[WARN] {src_name} 回傳空內容，已跳過")
                 failed_sources.append(src_name)
                 continue
             ok_sources.append(f"{src_name}({len(feed.entries)})")
@@ -718,7 +729,7 @@ def main():
         }
         send_discord([daily_embed])
         print("卡片 1（加密持倉早報）已發送至 Discord。")
-        time.sleep(1.2)
+        time.sleep(1.0)
 
         # 獨立發送卡片 2：加密貨幣產業與總經大事件綜合
         industry_digest, ind_meta = synthesize_crypto_big_events(recent_digest_headlines, candidate_models)
@@ -733,7 +744,7 @@ def main():
             }
             send_discord([industry_embed])
             print("卡片 2（加密產業大事件綜合）已發送至 Discord。")
-            time.sleep(1.2)
+            time.sleep(1.0)
 
         last_summary_date = today_tw_str
 
@@ -750,7 +761,7 @@ def main():
         }
         send_discord([vol_embed])
         print(f"已發送 {len(vol_alerts)} 檔幣種劇烈波動警報。")
-        time.sleep(1.2)
+        time.sleep(1.0)
 
     # C. 盤中即時快訊：資安駭客／脫鉤、ETF 與監管、持倉催化劑（單次上限 6 則防洗版）
     print(f"本次新命中加密快訊共 {len(news_alerts)} 則。")
@@ -758,7 +769,7 @@ def main():
         ai_txt, _ = summarize_crypto_news(title, summary, tag, candidate_models)
         embed = build_alert_embed(tag, color, src, title, link, summary, ai_summary=ai_txt or "")
         send_discord([embed])
-        time.sleep(2.0)
+        time.sleep(1.5)
 
     # 儲存獨立狀態檔（crypto_seen.json，與旅遊、美股雷達完全隔離）
     state_to_save = {
