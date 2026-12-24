@@ -1,0 +1,45 @@
+name: US Stock & AI Infra Radar
+
+on:
+  schedule:
+    # 台灣時間週二～週六 06:15（美股收盤與盤後總覽）
+    - cron: '15 22 * * 1-5'
+    # 台灣時間週一～週五 21:00、23:00、01:00、03:00、05:00（美股盤前與盤中突發公告／AI 快訊）
+    - cron: '0 13,15,17,19,21 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check-stocks:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 下載專案檔案
+        uses: actions/checkout@v4
+
+      - name: 設定 Python 環境
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 安裝套件
+        run: pip install feedparser requests yfinance
+
+      - name: 執行美股與 AI 供應鏈快訊雷達
+        env:
+          DISCORD_STOCK_WEBHOOK_URL: ${{ secrets.DISCORD_STOCK_WEBHOOK_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python stock_monitor.py
+
+      - name: 儲存美股已讀紀錄（避免與旅遊雷達衝突）
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add stock_seen.json
+          if ! git diff --staged --quiet; then
+            git commit -m "Update stock_seen.json"
+            git pull --rebase origin main
+            git push
+          fi
