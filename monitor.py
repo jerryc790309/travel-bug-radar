@@ -13,13 +13,23 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 SEEN_FILE = "seen_ids.json"
 IS_MANUAL_RUN = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
 
-# Gemini API 免費層模型順序：優先使用最聰明的 Gemini Helium，限流時自動往下備援
-GEMINI_MODELS = [
-    "gemini-helium",
-    "gemini-4-hydrogen",
-    "gemini-3.8-flash",
+# 備用預設模型清單（僅在自動查詢可用模型 API 失敗時使用）
+FALLBACK_GEMINI_MODELS = [
+    "gemini-2.5-pro",
+    "gemini-2.5-flash",
     "gemini-3.5-flash-lite",
 ]
+
+# 排除非純文字摘要用途的模型關鍵字
+EXCLUDED_MODEL_KEYWORDS = (
+    "embedding", "imagen", "veo", "tts", "audio", "image", "live",
+    "vision", "aqa", "robotics", "computer-use", "deep-research",
+    "nano", "learnlm", "customtools", "gemma"
+)
+
+# 記錄本次執行中已確認不可用的模型，避免同一次執行重複浪費時間重試
+FAILED_MODELS_THIS_RUN = set()
+SKIPPED_MODEL_LOGS = []
 
 # 舊版已確認成功讀取的來源（無痛升級不洗版）
 LEGACY_SOURCES = [
@@ -220,7 +230,81 @@ def send_discord(embeds: list, content: str = ""):
         raise RuntimeError(f"Discord 推播失敗 ({resp.status_code}): {resp.text}")
 
 
-def summarize_with_gemini(title: str, summary: str, tag: str):
+def score_model_name(model_id: str):
+    """由聰明到輕量排序：Pro/旗艦 > 標準 Flash > Flash-Lite，同等級取最新版本"""
+    m = model_id.lower()
+    ver_match = re.search(r"gemini-(\d+(?:\.\d+)?)", m)
+    if ver_match:
+        version = float(ver_match.group(1))
+    elif any(k in m for k in ("helium", "hydrogen", "neon", "carbon", "argon")):
+        version = 4.0
+    elif m.endswith("-latest"):
+        version = 3.0
+    else:
+        version = 1.0
+
+    # 等級：3 = Pro/旗艦，2 = 標準 Flash，1 = Lite/輕量
+    if "lite" in m or "8b" in m:
+        tier = 1
+    elif "flash" in m:
+        tier = 2
+    elif any(k in m for k in ("pro", "ultra", "helium", "hydrogen", "neon", "carbon", "argon")):
+        tier = 3
+    else:
+        tier = 2
+
+    # 正式短名稱優先於 preview/exp 與日期快照
+    is_clean_alias = 0 if re.search(r"-(preview|exp|\d{2}-\d{2}|\d{3})", m) else 1
+    return (tier, version, is_clean_alias)
+
+
+def discover_gemini_models():
+    """直接向 Google AI Studio 查詢此 API Key 真實可用的文字模型並由聰明到輕量排序"""
+    if not GEMINI_API_KEY:
+        return []
+
+    url = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100"
+    headers = {"x-goog-api-key": GEMINI_API_KEY}
+    detected = []
+
+    try:
+        resp = requests.get(url, headers=headers, timeout=15)
+        if resp.status_code == 200:
+            models = resp.json().get("models") or []
+            for item in models:
+                methods = item.get("supportedGenerationMethods") or []
+                if "generateContent" not in methods:
+                    continue
+                name = (item.get("name") or "").replace("models/", "").strip()
+                low = name.lower()
+                if not low.startswith("gemini-"):
+                    continue
+                if any(bad in low for bad in EXCLUDED_MODEL_KEYWORDS):
+                    continue
+                # 排除過舊版本（< 2.5）
+                ver_match = re.search(r"gemini-(\d+(?:\.\d+)?)", low)
+                if ver_match and float(ver_match.group(1)) < 2.5:
+                    continue
+                detected.append(name)
+        else:
+            print(f"[WARN] 無法查詢模型清單 (HTTP {resp.status_code})，改用預設清單")
+    except Exception as e:
+        print(f"[WARN] 查詢模型清單失敗: {e}")
+
+    if not detected:
+        return list(FALLBACK_GEMINI_MODELS)
+
+    # 依聰明程度由高到低排序，取前 10 個候選，並確保 gemini-3.5-flash-lite 作為最後保底
+    ranked = sorted(set(detected), key=score_model_name, reverse=True)
+    candidates = ranked[:10]
+    if "gemini-3.5-flash-lite" not in candidates:
+        candidates.append("gemini-3.5-flash-lite")
+
+    print(f"[INFO] 偵測到可用候選模型順序: {', '.join(candidates)}")
+    return candidates
+
+
+def summarize_with_gemini(title: str, summary: str, tag: str, candidate_models: list):
     """回傳 (一句話繁中摘要, 成功模型或錯誤訊息)"""
     if not GEMINI_API_KEY:
         return None, "未設定 GEMINI_API_KEY"
@@ -250,7 +334,10 @@ def summarize_with_gemini(title: str, summary: str, tag: str):
     }
 
     last_err = "未知錯誤"
-    for model in GEMINI_MODELS:
+    for model in candidate_models:
+        if model in FAILED_MODELS_THIS_RUN:
+            continue
+
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         try:
             resp = requests.post(url, headers=headers, json=payload, timeout=30)
@@ -259,21 +346,30 @@ def summarize_with_gemini(title: str, summary: str, tag: str):
                 candidates = data.get("candidates") or []
                 if candidates:
                     parts = candidates[0].get("content", {}).get("parts") or []
-                    # 過濾思考過程欄位，只取最終文字回答
                     text_parts = [p.get("text", "") for p in parts if not p.get("thought") and p.get("text")]
                     result_text = re.sub(r"\s+", " ", " ".join(text_parts)).strip(" 「」\"'")
                     if result_text:
                         return result_text[:240], model
-                last_err = f"{model}: 回傳空內容"
-            elif resp.status_code in (400, 401, 403):
-                last_err = f"金鑰無效或無權限 (HTTP {resp.status_code})"
+                reason = f"{model}(空回傳)"
+                print(f"[WARN] {reason}")
+                SKIPPED_MODEL_LOGS.append(reason)
+                last_err = reason
+            elif resp.status_code == 401:
+                last_err = "API Key 無效 (HTTP 401)"
                 break
             else:
-                last_err = f"{model}: HTTP {resp.status_code}"
+                reason = f"{model}(HTTP {resp.status_code})"
+                print(f"[WARN] 跳過 {reason}")
+                FAILED_MODELS_THIS_RUN.add(model)
+                SKIPPED_MODEL_LOGS.append(reason)
+                last_err = reason
         except Exception as e:
-            last_err = f"{model}: {e}"
+            reason = f"{model}(逾時/連線異常)"
+            print(f"[WARN] 跳過 {reason}: {e}")
+            SKIPPED_MODEL_LOGS.append(reason)
+            last_err = reason
 
-    print(f"[WARN] Gemini 摘要失敗，改用原文摘錄: {last_err}")
+    print(f"[WARN] 所有 Gemini 模型皆失敗，改用原文摘錄: {last_err}")
     return None, last_err
 
 
@@ -390,7 +486,6 @@ def main():
     new_ids = []
 
     for source_name, url, mode in FEEDS:
-        # Google News 來源間隔 1 秒抓取，降低被限流機率
         if "news.google.com" in url:
             time.sleep(1.0)
 
@@ -450,6 +545,10 @@ def main():
     with open(SEEN_FILE, "w", encoding="utf-8") as f:
         json.dump(state_to_save, f, indent=2, ensure_ascii=False)
 
+    # 僅在需要呼叫 AI 時才向 Google AI Studio 查詢模型清單
+    need_ai = bool(matched_alerts) or is_first_run or bool(newly_initialized) or IS_MANUAL_RUN
+    candidate_models = discover_gemini_models() if (need_ai and GEMINI_API_KEY) else []
+
     ai_status_text = "未設定 GEMINI_API_KEY（目前僅顯示原文摘錄）" if not GEMINI_API_KEY else "待命中情報時自動觸發"
 
     # 1. 準備體檢卡片與示範卡片
@@ -460,9 +559,9 @@ def main():
 
         preview_embeds = []
         for tag, color, src, title, link, summary in preview_items:
-            ai_text, ai_meta = summarize_with_gemini(title, summary, tag)
+            ai_text, ai_meta = summarize_with_gemini(title, summary, tag, candidate_models)
             if ai_text:
-                ai_status_text = f"運作正常（模型：{ai_meta}）"
+                ai_status_text = f"運作正常（自動選用最聰明可用模型：`{ai_meta}`）"
                 time.sleep(1.5)
             elif GEMINI_API_KEY:
                 ai_status_text = f"呼叫異常（{ai_meta}）"
@@ -470,9 +569,16 @@ def main():
 
         desc_lines = [
             f"🤖 **AI 一句話總結狀態：**{ai_status_text}",
+        ]
+        if candidate_models:
+            desc_lines.append("🧠 **偵測到候選模型（聰明→輕量）：**\n" + " → ".join(candidate_models[:6]))
+        if SKIPPED_MODEL_LOGS:
+            desc_lines.append("⏭️ **已自動跳過（免費層未開放或限流）：**\n" + "、".join(SKIPPED_MODEL_LOGS[:6]))
+
+        desc_lines.extend([
             f"📡 **本次成功連線（{len(ok_sources)} / {len(FEEDS)} 個來源）：**\n" + ("、".join(ok_sources) if ok_sources else "無"),
             f"🗂️ **累積去重紀錄：**{len(state_to_save['seen_ids'])} 筆｜**本次新命中警報：**{len(matched_alerts)} 則",
-        ]
+        ])
         if newly_initialized:
             desc_lines.append("🆕 **本次新接入並建檔完成：**\n" + "、".join(newly_initialized))
         if failed_sources:
@@ -481,7 +587,7 @@ def main():
         title_text = "✅ 旅遊 Bug 雷達升級與體檢完成" if (is_first_run or newly_initialized) else "🩺 旅遊 Bug 雷達手動測試回報"
         status_embed = {
             "title": title_text,
-            "description": "\n\n".join(desc_lines),
+            "description": "\n\n".join(desc_lines)[:3900],
             "color": 3066993,  # 綠色
         }
         send_discord([status_embed] + preview_embeds)
@@ -490,7 +596,7 @@ def main():
     # 2. 正式推播既有來源的新警報（單次上限 10 則）
     print(f"本次命中 {len(matched_alerts)} 則新情報。")
     for tag, color, src, title, link, summary in matched_alerts[:10]:
-        ai_text, _ = summarize_with_gemini(title, summary, tag)
+        ai_text, _ = summarize_with_gemini(title, summary, tag, candidate_models)
         embed = build_embed(tag, color, src, title, link, summary, ai_summary=ai_text or "")
         send_discord([embed])
         time.sleep(2.0)
