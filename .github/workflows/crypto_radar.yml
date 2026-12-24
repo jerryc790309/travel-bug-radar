@@ -1,0 +1,43 @@
+name: Crypto & Web3 Radar
+
+on:
+  schedule:
+    # 24 小時全年無休，每 2 小時的第 10 分鐘掃描（台灣時間 08:10 自動送早報與產業綜合）
+    - cron: '10 */2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check-crypto:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 下載專案檔案
+        uses: actions/checkout@v4
+
+      - name: 設定 Python 環境
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 安裝套件
+        run: pip install feedparser requests yfinance
+
+      - name: 執行加密貨幣與產業大事件雷達
+        env:
+          DISCORD_CRYPTO_WEBHOOK_URL: ${{ secrets.DISCORD_CRYPTO_WEBHOOK_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python crypto_monitor.py
+
+      - name: 儲存加密貨幣已讀紀錄（自動同步避免衝突）
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add crypto_seen.json
+          if ! git diff --staged --quiet; then
+            git commit -m "Update crypto_seen.json"
+            git pull --rebase origin main
+            git push
+          fi
