@@ -8,8 +8,16 @@ import feedparser
 import requests
 
 WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 SEEN_FILE = "seen_ids.json"
 IS_MANUAL_RUN = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+
+# Gemini API 免費層模型自動備援順序（優先用高速低延遲模型）
+GEMINI_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-helium",
+]
 
 # 舊版已確認成功讀取的來源（無痛升級不洗版）
 LEGACY_SOURCES = [
@@ -31,12 +39,6 @@ def gnews_rss(query: str, lang: str = "en") -> str:
 
 
 # 雲端穩抓的 29 個一手情報源：(來源名稱, RSS網址, 過濾模式)
-# 模式說明：
-#   standard      = 一般旅遊／常客情報站，走完整五色分類
-#   title_only    = 僅依標題分類（避免 YouTube 說明欄固定文案造成誤報）
-#   general_deals = 綜合省錢論壇／網站，須先確認含旅遊字詞才進分類（濾掉 3C 電商特價）
-#   gnews         = 英文 Google News，嚴格鎖定 Bug／OTA／會籍
-#   gnews_tw      = 繁中 Google News，鎖定 Bug／OTA／會籍／哩程改表
 FEEDS = [
     # --- 原有穩抓的 14 個核心情報站 ---
     ("Travel-Dealz", "https://travel-dealz.com/feed/", "standard"),
@@ -56,7 +58,7 @@ FEEDS = [
     # --- Trip+ 雙軌繞道（避開官網 Cloudflare 403） ---
     ("Trip+ 部落格 (GNews繞道)", gnews_rss("site:blog.tripplus.cc", lang="zh-TW"), "standard"),
     ("Trip+ YouTube 快訊", "https://www.youtube.com/feeds/videos.xml?channel_id=UC_8FORIWTUF6YcP_5LEgqFQ", "title_only"),
-    # --- 新增 10 個常見歐美與亞太主力情報源 ---
+    # --- 10 個常見歐美與亞太主力情報源 ---
     ("View from the Wing", "https://viewfromthewing.com/feed/", "standard"),
     ("Dan's Deals", "https://www.dansdeals.com/feed/", "general_deals"),
     ("The Flight Deal", "https://www.theflightdeal.com/feed", "standard"),
@@ -67,7 +69,7 @@ FEEDS = [
     ("Suitesmile", "https://suitesmile.com/feed/", "standard"),
     ("Point Hacks", "https://www.pointhacks.com.au/feed/", "standard"),
     ("Executive Traveller", "https://www.executivetraveller.com/home/index.rss", "standard"),
-    # --- Google News 繞道補位（全球錯誤票、OTA／五大集團漏洞與台灣新聞） ---
+    # --- Google News 繞道補位 ---
     (
         "GNews 全球錯誤票與標錯價",
         gnews_rss('("error fare" OR "mistake fare" OR "error rate" OR "mistake rate" OR "Secret Flying") when:2d'),
@@ -85,7 +87,6 @@ FEEDS = [
     ),
 ]
 
-# 用於過濾綜合省錢網（如 Dan's Deals），確保只抓取旅遊／航空／飯店／訂房相關文章
 TRAVEL_CONTEXT_KEYWORDS = [
     "flight", "flights", "airfare", "airline", "airlines", "fare", "fares",
     "hotel", "hotels", "resort", "resorts", "lounge", "airport",
@@ -97,7 +98,6 @@ TRAVEL_CONTEXT_KEYWORDS = [
     "united", "delta", "american airlines", "alaska airlines", "qatar", "emirates", "lufthansa", "avios"
 ]
 
-# 1. 機票／飯店通用 Bug 價與系統標錯價關鍵字
 BUG_KEYWORDS = [
     "error fare", "mistake fare", "bug fare", "fare mistake",
     "error rate", "mistake rate", "hotel error", "pricing error",
@@ -108,7 +108,6 @@ BUG_KEYWORDS = [
     "神價", "系統錯誤", "漏油票", "破盤價"
 ]
 
-# 2. OTA 訂房網匯率／幣別換算 Bug 專屬關鍵字
 OTA_CURRENCY_KEYWORDS = [
     "currency glitch", "currency error", "wrong currency", "currency bug",
     "exchange rate error", "exchange rate glitch", "missing a zero",
@@ -117,7 +116,6 @@ OTA_CURRENCY_KEYWORDS = [
     "匯率bug", "匯率 bug", "匯率錯誤", "匯率漏洞", "幣別錯誤", "少打一個零", "少一個零"
 ]
 
-# 3. 飯店集團與 OTA 品牌識別
 HOTEL_CHAIN_AND_OTA_KEYWORDS = [
     "booking.com", "agoda", "trip.com", "expedia", "hotels.com",
     "priceline", "klook", "kkday", "rakuten travel", "jalan", "訂房網",
@@ -131,7 +129,6 @@ HOTEL_CHAIN_AND_OTA_KEYWORDS = [
     "萬豪", "希爾頓", "洲際", "凱悅", "雅高", "麗笙"
 ]
 
-# 4. 航空／飯店會籍配對、快速挑戰、免住秒升漏洞與規則異動
 STATUS_KEYWORDS = [
     "status match", "tier match", "status challenge", "fast track",
     "corporate challenge", "status extension", "soft landing", "loophole",
@@ -148,7 +145,6 @@ STATUS_KEYWORDS = [
     "環球客挑戰", "雙倍房晚", "房晚疊加", "規則調整", "會籍規則"
 ]
 
-# 5. 哩程／點數史低特賣、轉點加碼、大放票與改表貶值
 MILES_POINTS_KEYWORDS = [
     "transfer bonus", "buy miles", "buy points", "purchase miles",
     "purchase points", "points sale", "miles sale", "100% bonus",
@@ -158,7 +154,6 @@ MILES_POINTS_KEYWORDS = [
     "大放票", "放票", "改表", "貶值"
 ]
 
-# 6. 台灣與東亞／東南亞外站出發與主力航空關鍵字
 ASIA_KEYWORDS = [
     "taipei", "tpe", "taoyuan", "kaohsiung", "khh", "taichung", "rmq", "taiwan",
     "台灣", "台北", "桃園", "高雄", "台中",
@@ -181,10 +176,8 @@ ASIA_KEYWORDS = [
     "亞太", "亞洲", "長榮", "星宇", "華航", "日航", "全日空", "國泰", "新航"
 ]
 
-# 必須全大寫獨立出現的機場代碼（避免將 business 裡的 sin 誤判為新加坡）
 ASIA_UPPER_CODES = ["SIN"]
 
-# 7. 搭配亞太地區篩選的高價值機票／飯店促銷關鍵字
 SWEET_DEAL_KEYWORDS = [
     "business class", "first class", "premium economy", "lie-flat", "flat bed",
     "companion fare", "2-for-1", "two for one", "open jaw",
@@ -223,6 +216,61 @@ def send_discord(embeds: list, content: str = ""):
         raise RuntimeError(f"Discord 推播失敗 ({resp.status_code}): {resp.text}")
 
 
+def summarize_with_gemini(title: str, summary: str, tag: str):
+    """回傳 (一句話繁中摘要, 成功模型或錯誤訊息)"""
+    if not GEMINI_API_KEY:
+        return None, "未設定 GEMINI_API_KEY"
+
+    clean_summary = strip_html(summary)[:800]
+    prompt = (
+        "請用「繁體中文（台灣用語，絕對禁止簡體中文與中國大陸用語）」將以下旅遊／機票／飯店情報總結成「剛好一句話」（約 35～65 字）。\n"
+        "請直接點出：航空／飯店／訂房網名稱、具體優惠內容或 Bug 價格／折扣／會籍條件，以及對台灣出發旅客的關鍵提醒（例如需外站接駁、限特定卡片或地區）。\n"
+        "輸出規範：只要輸出那一句話本身，不要加前綴標題、不要引號、不要分段。\n\n"
+        f"分類：{tag}\n"
+        f"標題：{title}\n"
+        f"內文摘要：{clean_summary}"
+    )
+
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "temperature": 0.2,
+            "maxOutputTokens": 1024,
+        },
+    }
+    headers = {
+        "Content-Type": "application/json",
+        "x-goog-api-key": GEMINI_API_KEY,
+    }
+
+    last_err = "未知錯誤"
+    for model in GEMINI_MODELS:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        try:
+            resp = requests.post(url, headers=headers, json=payload, timeout=20)
+            if resp.status_code == 200:
+                data = resp.json()
+                candidates = data.get("candidates") or []
+                if candidates:
+                    parts = candidates[0].get("content", {}).get("parts") or []
+                    # 過濾思考過程欄位，只取最終文字回答
+                    text_parts = [p.get("text", "") for p in parts if not p.get("thought") and p.get("text")]
+                    result_text = re.sub(r"\s+", " ", " ".join(text_parts)).strip(" 「」\"'")
+                    if result_text:
+                        return result_text[:220], model
+                last_err = f"{model}: 回傳空內容"
+            elif resp.status_code in (400, 401, 403):
+                last_err = f"金鑰無效或無權限 (HTTP {resp.status_code})"
+                break
+            else:
+                last_err = f"{model}: HTTP {resp.status_code}"
+        except Exception as e:
+            last_err = f"{model}: {e}"
+
+    print(f"[WARN] Gemini 摘要失敗，改用原文摘錄: {last_err}")
+    return None, last_err
+
+
 def has_keyword(text_lower: str, keywords: list) -> bool:
     for k in keywords:
         if len(k) <= 5 and k.isascii():
@@ -244,7 +292,6 @@ def is_asia_related(raw_text: str, text_lower: str) -> bool:
 
 def classify_entry(title: str, summary: str, mode: str):
     """回傳 (標籤, Discord 卡片顏色碼)，不符合條件則回傳 None"""
-    # title_only 模式只看標題（避免 YouTube 說明欄固定連結造成誤抓）
     raw_text = title if mode == "title_only" else f"{title} {summary}"
     t = raw_text.lower()
     title_lower = (title or "").lower().strip()
@@ -252,40 +299,32 @@ def classify_entry(title: str, summary: str, mode: str):
     if any(m in title_lower for m in EXPIRED_TITLE_MARKERS):
         return None
 
-    # 綜合省錢網（如 Dan's Deals）必須包含旅遊／機票／飯店脈絡才放行
     if mode == "general_deals" and not has_keyword(t, TRAVEL_CONTEXT_KEYWORDS):
         return None
 
     is_asia = is_asia_related(raw_text, t)
     is_hotel_or_ota = has_keyword(t, HOTEL_CHAIN_AND_OTA_KEYWORDS)
 
-    # 1. OTA 匯率錯價／飯店集團標錯價（最高優先）
     if has_keyword(t, OTA_CURRENCY_KEYWORDS) or (is_hotel_or_ota and has_keyword(t, BUG_KEYWORDS)):
         return ("🏨🚨 【OTA／飯店標錯價與匯率 Bug】", 15158332)  # 紅色
 
-    # 2. 通用機票／旅遊 Bug 價
     if has_keyword(t, BUG_KEYWORDS):
         if is_asia:
             return ("🚨 【亞太 BUG 價警報】", 15158332)  # 紅色
         return ("⚠️ 【全球 BUG 價警報】", 15105570)      # 橘色
 
-    # 3. 航空／飯店會籍配對、漏洞、規則變動
     if has_keyword(t, STATUS_KEYWORDS):
         return ("👑 【會籍配對／漏洞／規則】", 15844367)  # 金色
 
-    # 英文 Google News 專抓 Bug 與會籍，未命中則跳過防雜訊
     if mode == "gnews":
         return None
 
-    # 4. 哩程／點數史低特賣、轉點加碼、放票、改表
     if has_keyword(t, MILES_POINTS_KEYWORDS):
         return ("💎 【哩程特賣／轉點／放票／改表】", 10181046)  # 紫色
 
-    # 繁中 Google News 到哩程改表／貶值為止，不抓一般旅遊促銷廣告
     if mode == "gnews_tw":
         return None
 
-    # 5. 亞太機票／飯店促銷甜價（排除純開箱心得文）
     is_review = title_lower.startswith("review") or "trip report" in title_lower
     if is_asia and not is_review and has_keyword(t, SWEET_DEAL_KEYWORDS):
         return ("✈️ 【亞太機票／飯店甜價】", 3447003)  # 藍色
@@ -293,16 +332,21 @@ def classify_entry(title: str, summary: str, mode: str):
     return None
 
 
-def build_embed(tag: str, color: int, source: str, title: str, link: str, summary: str) -> dict:
+def build_embed(tag: str, color: int, source: str, title: str, link: str, summary: str, ai_summary: str = "") -> dict:
     clean_summary = strip_html(summary)
-    snippet = clean_summary[:220]
-    if len(clean_summary) > 220:
-        snippet += "..."
+    if ai_summary:
+        short_orig = clean_summary[:120] + ("..." if len(clean_summary) > 120 else "")
+        desc = f"💡 **AI 一句話總結：**\n{ai_summary}"
+        if short_orig:
+            desc += f"\n\n📝 原文摘錄：{short_orig}"
+    else:
+        snippet = clean_summary[:220] + ("..." if len(clean_summary) > 220 else "")
+        desc = snippet if snippet else "點擊上方標題查看完整原文。"
 
     embed = {
         "author": {"name": f"{tag}｜{source}"},
         "title": (title or "無標題")[:250],
-        "description": snippet if snippet else "點擊上方標題查看完整原文。",
+        "description": desc,
         "color": color,
     }
     if link and link.startswith("http"):
@@ -332,6 +376,7 @@ def main():
 
     matched_alerts = []
     new_source_samples = []
+    manual_demo_item = None
     newly_initialized = []
     ok_sources = []
     failed_sources = []
@@ -359,15 +404,21 @@ def main():
             raw_id = entry.get("id") or entry.get("link") or entry.get("title", "")
             entry_hash = hashlib.md5(raw_id.encode("utf-8")).hexdigest()
 
+            title = entry.get("title", "無標題").strip()
+            link = entry.get("link", "").strip()
+            summary = entry.get("summary", "") or entry.get("description", "")
+
             if entry_hash in seen_set:
+                # 手動測試時若沒有新文章，挑 1 則近期命中情報用來展示 AI 一句話摘要效果
+                if IS_MANUAL_RUN and manual_demo_item is None:
+                    demo_res = classify_entry(title, summary, mode)
+                    if demo_res:
+                        tag, color = demo_res
+                        manual_demo_item = (tag, color, source_name, title, link, summary)
                 continue
 
             seen_set.add(entry_hash)
             new_ids.append(entry_hash)
-
-            title = entry.get("title", "無標題").strip()
-            link = entry.get("link", "").strip()
-            summary = entry.get("summary", "") or entry.get("description", "")
 
             result = classify_entry(title, summary, mode)
             if result:
@@ -389,9 +440,26 @@ def main():
     with open(SEEN_FILE, "w", encoding="utf-8") as f:
         json.dump(state_to_save, f, indent=2, ensure_ascii=False)
 
-    # 首次啟動、有新來源上線、或使用者手動按 Run workflow 時，必定發送綠色體檢卡片
+    ai_status_text = "未設定 GEMINI_API_KEY（目前僅顯示原文摘錄）" if not GEMINI_API_KEY else "待命中情報時自動觸發"
+
+    # 1. 準備體檢卡片與示範卡片（首次啟動、有新來源上線、或手動按 Run workflow）
     if is_first_run or newly_initialized or IS_MANUAL_RUN:
+        preview_items = new_source_samples[:2]
+        if IS_MANUAL_RUN and not preview_items and not matched_alerts and manual_demo_item:
+            preview_items = [manual_demo_item]
+
+        preview_embeds = []
+        for tag, color, src, title, link, summary in preview_items:
+            ai_text, ai_meta = summarize_with_gemini(title, summary, tag)
+            if ai_text:
+                ai_status_text = f"運作正常（模型：{ai_meta}）"
+                time.sleep(1.0)
+            elif GEMINI_API_KEY:
+                ai_status_text = f"呼叫異常（{ai_meta}）"
+            preview_embeds.append(build_embed(tag, color, src, title, link, summary, ai_summary=ai_text or ""))
+
         desc_lines = [
+            f"🤖 **AI 一句話總結狀態：**{ai_status_text}",
             f"📡 **本次成功連線（{len(ok_sources)} / {len(FEEDS)} 個來源）：**\n" + ("、".join(ok_sources) if ok_sources else "無"),
             f"🗂️ **累積去重紀錄：**{len(state_to_save['seen_ids'])} 筆｜**本次新命中警報：**{len(matched_alerts)} 則",
         ]
@@ -406,17 +474,14 @@ def main():
             "description": "\n\n".join(desc_lines),
             "color": 3066993,  # 綠色
         }
-        embeds = [status_embed]
-        for tag, color, src, title, link, summary in new_source_samples[:2]:
-            embeds.append(build_embed(tag, color, src, title, link, summary))
-
-        send_discord(embeds)
+        send_discord([status_embed] + preview_embeds)
         print("狀態體檢卡片已發送至 Discord。")
 
-    # 正式推播既有來源的新警報（單次上限 10 則）
+    # 2. 正式推播既有來源的新警報（單次上限 10 則，每則自動附 AI 一句話總結）
     print(f"本次命中 {len(matched_alerts)} 則新情報。")
     for tag, color, src, title, link, summary in matched_alerts[:10]:
-        embed = build_embed(tag, color, src, title, link, summary)
+        ai_text, _ = summarize_with_gemini(title, summary, tag)
+        embed = build_embed(tag, color, src, title, link, summary, ai_summary=ai_text or "")
         send_discord([embed])
         time.sleep(1.5)
 
