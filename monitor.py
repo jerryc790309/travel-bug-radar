@@ -3,15 +3,16 @@ import json
 import os
 import re
 import time
+from urllib.parse import quote
 import feedparser
 import requests
 
 WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
 SEEN_FILE = "seen_ids.json"
+IS_MANUAL_RUN = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
 
-# 舊版已初始化過的來源名稱（確保從舊版 seen_ids.json 無痛升級、不洗版）
+# 舊版已確認成功讀取的來源（無痛升級不洗版）
 LEGACY_SOURCES = [
-    "Secret Flying",
     "Travel-Dealz",
     "Fly4free",
     "LoyaltyLobby",
@@ -19,19 +20,19 @@ LEGACY_SOURCES = [
     "Frequent Miler",
     "Head for Points",
     "美卡指南",
-    "Reddit ErrorFares",
-    "Reddit FlightDeals",
 ]
 
-# 一手情報 RSS 清單：(來源名稱, RSS網址, 過濾模式)
-# 模式說明：
-#   standard     = 一般情報站，走完整五色分類
-#   ft_hotel     = FlyerTalk 飯店神價／Bug 專版，濾掉過期文後直推
-#   ft_flight    = FlyerTalk 機票神價專版，推全球 Bug 票＋亞太特價票
-#   chain_strict = 飯店集團 Reddit 專版，嚴格鎖定標錯價／點數異常跳水／會籍漏洞
+
+def gnews_rss(query: str, lang: str = "en") -> str:
+    q = quote(query)
+    if lang == "zh-TW":
+        return f"https://news.google.com/rss/search?q={q}&hl=zh-TW&gl=TW&ceid=TW:zh-Hant"
+    return f"https://news.google.com/rss/search?q={q}&hl=en-US&gl=US&ceid=US:en"
+
+
+# 雲端穩抓不封鎖的 18 個一手情報源：(來源名稱, RSS網址, 過濾模式)
 FEEDS = [
-    # --- 原有 10 大機票／常客情報站 ---
-    ("Secret Flying", "https://www.secretflying.com/feed/", "standard"),
+    # --- 已實測 100% 穩抓的 7 大核心站 ---
     ("Travel-Dealz", "https://travel-dealz.com/feed/", "standard"),
     ("Fly4free", "https://www.fly4free.com/feed/", "standard"),
     ("LoyaltyLobby", "https://loyaltylobby.com/feed/", "standard"),
@@ -39,18 +40,32 @@ FEEDS = [
     ("Frequent Miler", "https://frequentmiler.com/feed/", "standard"),
     ("Head for Points", "https://www.headforpoints.com/feed/", "standard"),
     ("美卡指南", "https://www.uscreditcardguide.com/feed/", "standard"),
-    ("Reddit ErrorFares", "https://www.reddit.com/r/errorfares/new/.rss", "standard"),
-    ("Reddit FlightDeals", "https://www.reddit.com/r/flightdeals/new/.rss", "standard"),
-    # --- 新增：FlyerTalk 全球飯店與機票一手神價專版 ---
-    ("FlyerTalk Hotel Deals", "https://www.flyertalk.com/forum/external.php?type=RSS2&forumids=607", "ft_hotel"),
-    ("FlyerTalk Premium Fares", "https://www.flyertalk.com/forum/external.php?type=RSS2&forumids=740", "ft_flight"),
-    ("FlyerTalk Mileage Runs", "https://www.flyertalk.com/forum/external.php?type=RSS2&forumids=372", "ft_flight"),
-    # --- 新增：各大飯店集團與點數常客 Reddit（嚴格 Bug 鎖定，避免客訴洗版） ---
-    ("Reddit IHG", "https://www.reddit.com/r/ihghotelsresorts/new/.rss", "chain_strict"),
-    ("Reddit Marriott", "https://www.reddit.com/r/marriott/new/.rss", "chain_strict"),
-    ("Reddit Hilton", "https://www.reddit.com/r/Hilton/new/.rss", "chain_strict"),
-    ("Reddit Hyatt", "https://www.reddit.com/r/hyatt/new/.rss", "chain_strict"),
-    ("Reddit AwardTravel", "https://www.reddit.com/r/awardtravel/new/.rss", "chain_strict"),
+    # --- 新增：亞太／台灣常客與商務艙／飯店主力站 ---
+    ("Trip+", "https://blog.tripplus.cc/feed/", "standard"),
+    ("The MileLion", "https://milelion.com/feed/", "standard"),
+    ("Mainly Miles", "https://mainlymiles.com/feed/", "standard"),
+    ("OzBargain Travel", "https://www.ozbargain.com.au/cat/travel/feed", "standard"),
+    # --- 新增：全球飯店標錯價、集團促銷與哩程站 ---
+    ("AwardWallet Blog", "https://awardwallet.com/blog/feed/", "standard"),
+    ("Miles to Memories", "https://milestomemories.com/feed/", "standard"),
+    ("Turning Left for Less", "https://www.turningleftforless.com/feed/", "standard"),
+    ("Prince of Travel", "https://princeoftravel.com/feed/", "standard"),
+    # --- 新增：Google News 繞過 Cloudflare 抓全球錯誤票、OTA／五大集團漏洞與繁中情報 ---
+    (
+        "GNews 全球錯誤票與標錯價",
+        gnews_rss('("error fare" OR "mistake fare" OR "error rate" OR "mistake rate" OR "Secret Flying") when:2d'),
+        "gnews",
+    ),
+    (
+        "GNews OTA與五大飯店漏洞",
+        gnews_rss('(Agoda OR Booking.com OR Trip.com OR Marriott OR Hilton OR IHG OR Hyatt OR Accor) ("pricing error" OR "currency glitch" OR "status match" OR "fast track" OR "loophole") when:2d'),
+        "gnews",
+    ),
+    (
+        "GNews 台灣Bug票與會籍情報",
+        gnews_rss('(機票 OR 飯店 OR Agoda OR Booking OR Trip.com OR 萬豪 OR 希爾頓 OR 洲際 OR 凱悅 OR 雅高) (標錯價 OR 錯誤票 OR Bug價 OR 會籍配對 OR 匯率漏洞) when:3d', lang="zh-TW"),
+        "gnews",
+    ),
 ]
 
 # 1. 機票／飯店通用 Bug 價與系統標錯價關鍵字
@@ -70,15 +85,13 @@ OTA_CURRENCY_KEYWORDS = [
     "exchange rate error", "exchange rate glitch", "missing a zero",
     "missing zero", "ota glitch", "ota error", "booking.com glitch",
     "agoda glitch", "agoda error", "trip.com glitch", "expedia glitch",
-    "匯率bug", "匯率 bug", "匯率錯誤", "幣別錯誤", "少打一個零", "少一個零"
+    "匯率bug", "匯率 bug", "匯率錯誤", "匯率漏洞", "幣別錯誤", "少打一個零", "少一個零"
 ]
 
-# 3. 飯店集團與 OTA 品牌識別（用於判定是否為飯店／訂房網標的）
+# 3. 飯店集團與 OTA 品牌識別
 HOTEL_CHAIN_AND_OTA_KEYWORDS = [
-    # OTA 訂房網
     "booking.com", "agoda", "trip.com", "expedia", "hotels.com",
     "priceline", "klook", "kkday", "rakuten travel", "jalan", "訂房網",
-    # 五大飯店集團與旗下高階品牌
     "ihg", "intercontinental", "kimpton", "regent", "six senses", "indigo", "holiday inn",
     "marriott", "bonvoy", "ritz-carlton", "ritz carlton", "st. regis", "jw marriott",
     "w hotel", "edition hotel", "sheraton", "westin", "le meridien", "courtyard",
@@ -89,19 +102,7 @@ HOTEL_CHAIN_AND_OTA_KEYWORDS = [
     "萬豪", "希爾頓", "洲際", "凱悅", "雅高", "麗笙"
 ]
 
-# 4. 集團專版「嚴格 Bug 鎖定」關鍵字（專抓集團標錯價、動態點數異常跳水、BRG 與會籍漏洞）
-STRICT_HOTEL_BUG_KEYWORDS = [
-    "error rate", "mistake rate", "pricing error", "price error", "rate error",
-    "price glitch", "rate glitch", "booking glitch", "website glitch", "app glitch",
-    "currency glitch", "currency error", "wrong currency", "missing a zero",
-    "fat finger", "mispriced", "misprice", "points drop", "points glitch",
-    "award glitch", "0 points", "massive drop", "dropped overnight",
-    "status match", "tier match", "fast track", "loophole",
-    "instant vip", "instant platinum", "instant gold", "instant diamond",
-    "instant titanium", "instant globalist", "best rate guarantee", "brg"
-]
-
-# 5. 航空／飯店會籍配對、快速挑戰、免住秒升漏洞與規則異動
+# 4. 航空／飯店會籍配對、快速挑戰、免住秒升漏洞與規則異動
 STATUS_KEYWORDS = [
     "status match", "tier match", "status challenge", "fast track",
     "corporate challenge", "status extension", "soft landing", "loophole",
@@ -113,12 +114,12 @@ STATUS_KEYWORDS = [
     "radisson vip", "avolta", "gha titanium", "discovery titanium",
     "accor all plus", "ibis business", "star alliance gold",
     "oneworld emerald", "oneworld sapphire", "skyteam elite plus",
-    "臻享卡", "會籍配對", "會籍挑戰", "會籍漏洞",
+    "臻享卡", "會籍配對", "會籍匹配", "會籍挑戰", "會籍漏洞",
     "免費會籍", "秒升", "保級", "白金挑戰", "鑽石挑戰",
     "環球客挑戰", "雙倍房晚", "房晚疊加", "規則調整", "會籍規則"
 ]
 
-# 6. 哩程／點數史低特賣、轉點加碼、大放票與改表貶值
+# 5. 哩程／點數史低特賣、轉點加碼、大放票與改表貶值
 MILES_POINTS_KEYWORDS = [
     "transfer bonus", "buy miles", "buy points", "purchase miles",
     "purchase points", "points sale", "miles sale", "100% bonus",
@@ -128,39 +129,33 @@ MILES_POINTS_KEYWORDS = [
     "大放票", "放票", "改表", "貶值"
 ]
 
-# 7. 台灣與東亞／東南亞外站出發與主力航空關鍵字
+# 6. 台灣與東亞／東南亞外站出發與主力航空關鍵字
 ASIA_KEYWORDS = [
-    # 台灣
     "taipei", "tpe", "taoyuan", "kaohsiung", "khh", "taichung", "rmq", "taiwan",
     "台灣", "台北", "桃園", "高雄", "台中",
-    # 日本
     "tokyo", "nrt", "hnd", "osaka", "kix", "kyoto", "nagoya", "fukuoka", "fuk",
     "sapporo", "cts", "hokkaido", "okinawa", "oka", "sendai", "sdj", "hiroshima",
     "japan", "japanese", "日本", "東京", "大阪", "京都", "名古屋", "福岡", "札幌", "北海道", "沖繩", "仙台",
-    # 韓國
     "seoul", "icn", "gmp", "busan", "jeju", "cju", "korea", "korean",
     "韓國", "首爾", "釜山", "濟州",
-    # 港澳與周邊轉機外站
     "hong kong", "hkg", "macau", "mfm", "shanghai", "pvg", "beijing", "pek",
     "shenzhen", "szx", "guangzhou", "香港", "澳門", "上海", "深圳", "廣州",
-    # 東南亞
     "bangkok", "bkk", "phuket", "hkt", "chiang mai", "cnx", "thailand",
     "singapore", "kuala lumpur", "kul", "malaysia", "manila", "mnl", "cebu", "ceb", "philippines",
     "ho chi minh", "sgn", "hanoi", "da nang", "vietnam",
     "jakarta", "cgk", "bali", "dps", "indonesia",
     "曼谷", "普吉", "清邁", "泰國", "新加坡", "吉隆坡", "馬來西亞",
     "馬尼拉", "宿霧", "胡志明", "河內", "峴港", "越南", "雅加達", "峇里島",
-    # 亞太泛稱與主力航空
     "asia", "asian", "eva air", "starlux", "china airlines", "jal", "japan airlines",
     "ana", "all nippon", "cathay pacific", "singapore airlines", "korean air",
     "asiana", "thai airways", "zipair",
     "亞太", "亞洲", "長榮", "星宇", "華航", "日航", "全日空", "國泰", "新航"
 ]
 
-# 必須為全大寫獨立出現的機場代碼（避免將英文單字 sin 誤判為新加坡）
+# 必須全大寫獨立出現的機場代碼（避免將 business 裡的 sin 誤判為新加坡）
 ASIA_UPPER_CODES = ["SIN"]
 
-# 8. 搭配亞太地區篩選的高價值機票／飯店促銷關鍵字
+# 7. 搭配亞太地區篩選的高價值機票／飯店促銷關鍵字
 SWEET_DEAL_KEYWORDS = [
     "business class", "first class", "premium economy", "lie-flat", "flat bed",
     "companion fare", "2-for-1", "two for one", "open jaw",
@@ -168,14 +163,13 @@ SWEET_DEAL_KEYWORDS = [
     "40% off", "50% off", "60% off", "70% off", "80% off",
     "3rd night free", "4th night free", "stay 2 get 1",
     "stay 3 pay 2", "stay 4 pay 3", "hotel deal", "hotel sale",
+    "best rate guarantee", "brg",
     "商務艙", "頭等艙", "豪經艙", "外站", "開口票", "限時特賣", "閃促",
     "大促", "促銷", "特賣", "免房", "住二送一", "住三付二", "住四付三"
 ]
 
-# 論壇已失效或公告置頂貼文排除字詞
 EXPIRED_TITLE_MARKERS = [
-    "[expired]", "expired:", "expired -", "[dead]", "dead:", "[gone]",
-    "read me", "sticky", "tbt:"
+    "[expired]", "expired:", "expired -", "[dead]", "dead:", "[gone]", "tbt:"
 ]
 
 HEADERS = {
@@ -202,7 +196,6 @@ def send_discord(embeds: list, content: str = ""):
 
 def has_keyword(text_lower: str, keywords: list) -> bool:
     for k in keywords:
-        # 5 碼以內的純英文單字／機場代碼（如 tpe, ihg, accor, hyatt）必須獨立成字，避免誤抓長單字內部
         if len(k) <= 5 and k.isascii():
             if re.search(rf"\b{re.escape(k)}\b", text_lower):
                 return True
@@ -226,58 +219,38 @@ def classify_entry(title: str, summary: str, mode: str):
     t = raw_text.lower()
     title_lower = (title or "").lower().strip()
 
-    # 排除論壇已失效、置頂公告或懷舊文
     if any(m in title_lower for m in EXPIRED_TITLE_MARKERS):
         return None
 
     is_asia = is_asia_related(raw_text, t)
     is_hotel_or_ota = has_keyword(t, HOTEL_CHAIN_AND_OTA_KEYWORDS)
 
-    # 模式 A：FlyerTalk 飯店神價專版（極低雜訊，幾乎全為標錯價／神價／BRG）
-    if mode == "ft_hotel":
-        if has_keyword(t, BUG_KEYWORDS) or has_keyword(t, OTA_CURRENCY_KEYWORDS):
-            return ("🏨🚨 【飯店標錯價／匯率 Bug（FT一手）】", 15158332)  # 紅色
-        if is_asia:
-            return ("🏨🔥 【亞太飯店神價（FT一手）】", 15158332)          # 紅色
-        return ("🏨 【全球飯店神價／BRG（FT一手）】", 15105570)           # 橘色
-
-    # 模式 B：FlyerTalk 機票專版（推全球 Bug 票＋亞太高艙等／哩程票）
-    if mode == "ft_flight":
-        if has_keyword(t, BUG_KEYWORDS):
-            if is_asia:
-                return ("🚨 【亞太 BUG 機票（FT一手）】", 15158332)
-            return ("⚠️ 【全球 BUG 機票（FT一手）】", 15105570)
-        if is_asia:
-            return ("✈️ 【亞太商務艙／哩程票（FT一手）】", 3447003)
-        return None
-
-    # 模式 C：飯店集團 Reddit 專版（嚴格 Bug 鎖定，濾掉客訴與日常問答）
-    if mode == "chain_strict":
-        if not has_keyword(t, STRICT_HOTEL_BUG_KEYWORDS):
-            return None
-        if has_keyword(t, STATUS_KEYWORDS):
-            return ("👑 【集團會籍漏洞／配對】", 15844367)               # 金色
-        return ("🏨🚨 【集團飯店 Bug／點數跳水／BRG】", 15158332)         # 紅色
-
-    # 模式 D：一般情報站（standard 完整五色分類）
+    # 1. OTA 匯率錯價／飯店集團標錯價（最高優先）
     if has_keyword(t, OTA_CURRENCY_KEYWORDS) or (is_hotel_or_ota and has_keyword(t, BUG_KEYWORDS)):
-        return ("🏨🚨 【OTA／飯店標錯價與匯率 Bug】", 15158332)           # 紅色
+        return ("🏨🚨 【OTA／飯店標錯價與匯率 Bug】", 15158332)  # 紅色
 
+    # 2. 通用機票／旅遊 Bug 價
     if has_keyword(t, BUG_KEYWORDS):
         if is_asia:
-            return ("🚨 【亞太 BUG 價警報】", 15158332)                  # 紅色
-        return ("⚠️ 【全球 BUG 價警報】", 15105570)                      # 橘色
+            return ("🚨 【亞太 BUG 價警報】", 15158332)  # 紅色
+        return ("⚠️ 【全球 BUG 價警報】", 15105570)      # 橘色
 
+    # 3. 航空／飯店會籍配對、漏洞、規則變動
     if has_keyword(t, STATUS_KEYWORDS):
-        return ("👑 【會籍配對／漏洞／規則】", 15844367)                  # 金色
+        return ("👑 【會籍配對／漏洞／規則】", 15844367)  # 金色
 
+    # Google News 專抓 Bug 與會籍，若未命中上述核心詞則跳過防雜訊
+    if mode == "gnews":
+        return None
+
+    # 4. 哩程／點數史低特賣、轉點加碼、放票、改表
     if has_keyword(t, MILES_POINTS_KEYWORDS):
-        return ("💎 【哩程特賣／轉點／放票／改表】", 10181046)            # 紫色
+        return ("💎 【哩程特賣／轉點／放票／改表】", 10181046)  # 紫色
 
-    # 排除純飛行／飯店開箱心得文，只抓亞太機票與飯店促銷甜價
+    # 5. 亞太機票／飯店促銷甜價（排除純開箱心得文）
     is_review = title_lower.startswith("review") or "trip report" in title_lower
     if is_asia and not is_review and has_keyword(t, SWEET_DEAL_KEYWORDS):
-        return ("✈️ 【亞太機票／飯店甜價】", 3447003)                    # 藍色
+        return ("✈️ 【亞太機票／飯店甜價】", 3447003)  # 藍色
 
     return None
 
@@ -306,7 +279,6 @@ def load_state():
     with open(SEEN_FILE, "r", encoding="utf-8") as f:
         raw_data = json.load(f)
 
-    # 相容舊版純清單格式，自動升級為含已初始化來源的新格式
     if isinstance(raw_data, list):
         return False, raw_data, set(LEGACY_SOURCES)
 
@@ -323,14 +295,11 @@ def main():
     matched_alerts = []
     new_source_samples = []
     newly_initialized = []
+    ok_sources = []
     failed_sources = []
     new_ids = []
 
     for source_name, url, mode in FEEDS:
-        # 對 Reddit 來源加入短暫間隔，避免短時間內連續請求被限流
-        if "reddit.com" in url:
-            time.sleep(1.5)
-
         try:
             resp = requests.get(url, headers=HEADERS, timeout=15)
             resp.raise_for_status()
@@ -339,6 +308,7 @@ def main():
                 print(f"[WARN] {source_name} 回傳空內容，已跳過")
                 failed_sources.append(source_name)
                 continue
+            ok_sources.append(f"{source_name}({len(feed.entries)})")
             print(f"[OK] {source_name}: 讀取 {len(feed.entries)} 篇文章")
         except Exception as e:
             print(f"[WARN] {source_name} 讀取失敗，已跳過: {e}")
@@ -374,7 +344,6 @@ def main():
             initialized_sources.add(source_name)
             newly_initialized.append(source_name)
 
-    # 儲存去重紀錄（保留最新 4000 筆，避免慢速專版舊文被重複推播）
     state_to_save = {
         "seen_ids": (seen_ids + new_ids)[-4000:],
         "initialized_sources": sorted(initialized_sources),
@@ -382,20 +351,20 @@ def main():
     with open(SEEN_FILE, "w", encoding="utf-8") as f:
         json.dump(state_to_save, f, indent=2, ensure_ascii=False)
 
-    # 若為首次啟動或剛接入新監控來源，發送一張綠色升級確認卡（不洗版舊文）
-    if is_first_run or newly_initialized:
-        ok_text = "、".join(newly_initialized) if newly_initialized else "無"
+    # 首次啟動、有新來源上線、或使用者手動按 Run workflow 時，必定發送綠色體檢卡片
+    if is_first_run or newly_initialized or IS_MANUAL_RUN:
         desc_lines = [
-            f"📦 **已成功接入並完成基準建檔：**\n{ok_text}",
-            f"🗂️ 目前共追蹤 **{len(initialized_sources)}** 個情報源、累積 **{len(state_to_save['seen_ids'])}** 筆去重紀錄。",
+            f"📡 **本次成功連線（{len(ok_sources)} / {len(FEEDS)} 個來源）：**\n" + ("、".join(ok_sources) if ok_sources else "無"),
+            f"🗂️ **累積去重紀錄：**{len(state_to_save['seen_ids'])} 筆｜**本次新命中警報：**{len(matched_alerts)} 則",
         ]
+        if newly_initialized:
+            desc_lines.append("🆕 **本次新接入並建檔完成：**\n" + "、".join(newly_initialized))
         if failed_sources:
-            desc_lines.append(
-                f"⚠️ **本次連線受限（系統會自動重試，不影響其他來源）：**\n{'、'.join(failed_sources)}"
-            )
+            desc_lines.append("⚠️ **本次連線失敗（已自動跳過）：**\n" + "、".join(failed_sources))
 
+        title_text = "✅ 旅遊 Bug 雷達升級與體檢完成" if (is_first_run or newly_initialized) else "🩺 旅遊 Bug 雷達手動測試回報"
         status_embed = {
-            "title": "✅ 旅遊 Bug 雷達升級完成（OTA＋五大飯店集團已上線）",
+            "title": title_text,
             "description": "\n\n".join(desc_lines),
             "color": 3066993,  # 綠色
         }
@@ -404,9 +373,9 @@ def main():
             embeds.append(build_embed(tag, color, src, title, link, summary))
 
         send_discord(embeds)
-        print("升級確認卡片已發送至 Discord。")
+        print("狀態體檢卡片已發送至 Discord。")
 
-    # 正式推播既有來源的新發現警報（單次上限 10 則）
+    # 正式推播既有來源的新警報（單次上限 10 則）
     print(f"本次命中 {len(matched_alerts)} 則新情報。")
     for tag, color, src, title, link, summary in matched_alerts[:10]:
         embed = build_embed(tag, color, src, title, link, summary)
