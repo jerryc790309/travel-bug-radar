@@ -2,7 +2,7 @@ name: Travel Bug Radar
 
 on:
   schedule:
-    # Public 專案建議每 15 分鐘抓一次；Private 專案請改為 '*/30 * * * *'
+    # Public 專案每 15 分鐘抓一次；Private 專案請改為 '*/30 * * * *'
     - cron: '*/15 * * * *'
   workflow_dispatch:
 
@@ -28,6 +28,7 @@ jobs:
       - name: 執行旅遊 Bug 雷達
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python monitor.py
 
       - name: 儲存已讀紀錄（避免重複通知）
