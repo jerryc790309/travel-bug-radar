@@ -11,6 +11,7 @@ import requests
 WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 SEEN_FILE = "seen_ids.json"
+EVENT_DEDUP_HOURS = 72  # 跨媒體語意去重記憶時效（小時）
 IS_MANUAL_RUN = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
 
 # 備用預設模型清單（僅在自動查詢可用模型 API 失敗時使用）
@@ -203,7 +204,8 @@ SWEET_DEAL_KEYWORDS = [
 ]
 
 EXPIRED_TITLE_MARKERS = [
-    "[expired]", "expired:", "expired -", "[dead]", "dead:", "[gone]", "tbt:"
+    "[expired]", "expired:", "expired -", "[dead]", "dead:", "[gone]", "tbt:",
+    "已結束", "已失效", "已下架"
 ]
 
 HEADERS = {
@@ -294,7 +296,6 @@ def discover_gemini_models():
     if not detected:
         return list(FALLBACK_GEMINI_MODELS)
 
-    # 依聰明程度由高到低排序，取前 10 個候選，並確保 gemini-3.5-flash-lite 作為最後保底
     ranked = sorted(set(detected), key=score_model_name, reverse=True)
     candidates = ranked[:10]
     if "gemini-3.5-flash-lite" not in candidates:
@@ -304,28 +305,84 @@ def discover_gemini_models():
     return candidates
 
 
-def summarize_with_gemini(title: str, summary: str, tag: str, candidate_models: list):
-    """回傳 (一句話繁中摘要, 成功模型或錯誤訊息)"""
+def parse_gatekeeper_json(raw_text: str):
+    """安全解析 AI 回傳的 JSON，相容可能殘留的 Markdown 標記"""
+    text = (raw_text or "").strip()
+    text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s*```$", "", text)
+    match = re.search(r"\{.*\}", text, flags=re.DOTALL)
+    if not match:
+        return None
+    try:
+        obj = json.loads(match.group(0))
+        if isinstance(obj, dict) and "should_push" in obj:
+            return obj
+    except Exception:
+        return None
+    return None
+
+
+def evaluate_with_gemini(
+    title: str,
+    summary: str,
+    tag: str,
+    candidate_models: list,
+    recent_events: list,
+):
+    """
+    AI 守門員＋一句話摘要。
+    回傳 dict:
+      {
+        "should_push": bool,
+        "summary": str | None,
+        "fingerprint": str,
+        "reason": str,
+        "model_meta": str,
+      }
+    """
     if not GEMINI_API_KEY:
-        return None, "未設定 GEMINI_API_KEY"
+        return {
+            "should_push": True,
+            "summary": None,
+            "fingerprint": "",
+            "reason": "未設定 GEMINI_API_KEY，略過 AI 審查",
+            "model_meta": "未設定 GEMINI_API_KEY",
+        }
 
     clean_summary = strip_html(summary)[:900]
+    recent_fps = [e.get("fp", "").strip() for e in recent_events if e.get("fp")]
+    recent_block = "\n".join(f"- {fp}" for fp in recent_fps[-40:]) if recent_fps else "無"
+
     prompt = (
-        "你是專為台灣常客服務的機票與飯店情報精算師。請用「繁體中文（台灣用語，絕對禁止簡體中文與中國大陸用語）」"
-        "將以下情報精準總結成「剛好一句話」（約 40～75 字）。\n"
-        "請直接點出：1) 具體航空／飯店／訂房網與優惠內容（價格、折扣或會籍資格）；"
-        "2) 對台灣出發旅客的實戰判斷或關鍵門檻（例如是否需買外站接駁票、限定歐美信用卡／居民、或僅一般新聞非真 Bug）。\n"
-        "輸出規範：只輸出那一句話本身，不要加任何標題前綴、引號、條列或換行。\n\n"
+        "你是專為台灣常客服務的「旅遊 Bug 價與高價值哩程情報守門員兼精算師」。\n"
+        "請先嚴格審查以下新聞是否值得推播至台灣旅客的 Discord，再決定放行（should_push: true）或攔截（should_push: false）。\n\n"
+        "【嚴格攔截規則（符合以下任一條件，一律回傳 should_push: false）】\n"
+        "1. 非旅遊誤抓：與機票、飯店、航空哩程、酒店會籍無關的新聞（例如 AI 科技、財經、軟體錯誤率等）。\n"
+        "2. 缺乏台灣實用性：僅限歐美／美國當地信用卡、禮品卡（例如 Rove 等歐美限定返利平台）或台灣旅客極難使用的本土促銷。\n"
+        "3. 中國大陸籍航空排除：純粹關於中國大陸籍航空（國航、東航、南航、廈航、海航、川航、吉祥、春秋等）或需在中國大陸轉機的機票促銷。\n"
+        "4. 無效或非即時情報：已經確定失效／下架、純盤點「歷年標錯價懶人包」、事後回顧新聞，或毫無實戰價值的空泛報導。\n"
+        "5. 短時間重複事件：與下方「過去 72 小時已推播事件清單」屬於同一事件（例如不同媒體報導同一件標錯價、業者澄清或後續追蹤）。\n\n"
+        f"【過去 72 小時已推播事件清單】\n{recent_block}\n\n"
+        "【待審查情報】\n"
         f"分類：{tag}\n"
         f"標題：{title}\n"
-        f"內文摘要：{clean_summary}"
+        f"內文摘要：{clean_summary}\n\n"
+        "【輸出規範】\n"
+        "請嚴格只回傳合法 JSON（台灣繁體中文與台灣用語，絕對禁止簡體中文與中國大陸用語）：\n"
+        "{\n"
+        '  "should_push": true 或 false,\n'
+        '  "reason": "15～30 字簡短說明放行或攔截原因",\n'
+        '  "event_fingerprint": "若放行，用 10～20 字濃縮事件核心供 72 小時去重（例：Klook萬豪跨年5元標錯價）；若攔截則留空字串",\n'
+        '  "summary": "若放行，用剛好一句話（45～80 字）點出具體航空／飯店優惠內容與對台灣旅客的實戰判斷；若攔截則留空字串"\n'
+        "}"
     )
 
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
-            "temperature": 0.2,
-            "maxOutputTokens": 4096,
+            "temperature": 0.1,
+            "maxOutputTokens": 2048,
+            "responseMimeType": "application/json",
         },
     }
     headers = {
@@ -347,10 +404,21 @@ def summarize_with_gemini(title: str, summary: str, tag: str, candidate_models: 
                 if candidates:
                     parts = candidates[0].get("content", {}).get("parts") or []
                     text_parts = [p.get("text", "") for p in parts if not p.get("thought") and p.get("text")]
-                    result_text = re.sub(r"\s+", " ", " ".join(text_parts)).strip(" 「」\"'")
-                    if result_text:
-                        return result_text[:240], model
-                reason = f"{model}(空回傳)"
+                    raw_out = " ".join(text_parts).strip()
+                    parsed = parse_gatekeeper_json(raw_out)
+                    if parsed is not None:
+                        should_push = bool(parsed.get("should_push", False))
+                        ai_summary = re.sub(r"\s+", " ", str(parsed.get("summary") or "")).strip(" 「」\"'")[:240]
+                        fingerprint = re.sub(r"\s+", " ", str(parsed.get("event_fingerprint") or "")).strip()[:60]
+                        reason = re.sub(r"\s+", " ", str(parsed.get("reason") or "")).strip()[:80]
+                        return {
+                            "should_push": should_push,
+                            "summary": ai_summary or None,
+                            "fingerprint": fingerprint,
+                            "reason": reason or ("放行" if should_push else "AI 判定攔截"),
+                            "model_meta": model,
+                        }
+                reason = f"{model}(回傳非合法JSON)"
                 print(f"[WARN] {reason}")
                 SKIPPED_MODEL_LOGS.append(reason)
                 last_err = reason
@@ -369,8 +437,14 @@ def summarize_with_gemini(title: str, summary: str, tag: str, candidate_models: 
             SKIPPED_MODEL_LOGS.append(reason)
             last_err = reason
 
-    print(f"[WARN] 所有 Gemini 模型皆失敗，改用原文摘錄: {last_err}")
-    return None, last_err
+    print(f"[WARN] 所有 Gemini 模型皆失敗，改採保底原文推播: {last_err}")
+    return {
+        "should_push": True,
+        "summary": None,
+        "fingerprint": "",
+        "reason": f"AI 暫時無法連線（{last_err}），保底放行",
+        "model_meta": last_err,
+    }
 
 
 def has_keyword(text_lower: str, keywords: list) -> bool:
@@ -459,22 +533,53 @@ def build_embed(tag: str, color: int, source: str, title: str, link: str, summar
 
 def load_state():
     if not os.path.exists(SEEN_FILE):
-        return True, [], set()
+        return True, [], set(), []
 
     with open(SEEN_FILE, "r", encoding="utf-8") as f:
         raw_data = json.load(f)
 
     if isinstance(raw_data, list):
-        return False, raw_data, set(LEGACY_SOURCES)
+        return False, raw_data, set(LEGACY_SOURCES), []
 
-    return False, raw_data.get("seen_ids", []), set(raw_data.get("initialized_sources", []))
+    now_ts = int(time.time())
+    cutoff_ts = now_ts - EVENT_DEDUP_HOURS * 3600
+    raw_events = raw_data.get("recent_events", [])
+    valid_events = [
+        e for e in raw_events
+        if isinstance(e, dict) and e.get("fp") and int(e.get("ts", 0)) >= cutoff_ts
+    ]
+
+    return (
+        False,
+        raw_data.get("seen_ids", []),
+        set(raw_data.get("initialized_sources", [])),
+        valid_events,
+    )
+
+
+def save_state(seen_ids: list, initialized_sources: set, recent_events: list):
+    now_ts = int(time.time())
+    cutoff_ts = now_ts - EVENT_DEDUP_HOURS * 3600
+    valid_events = [
+        e for e in recent_events
+        if isinstance(e, dict) and e.get("fp") and int(e.get("ts", 0)) >= cutoff_ts
+    ][-80:]
+
+    state_to_save = {
+        "seen_ids": seen_ids[-6000:],
+        "initialized_sources": sorted(initialized_sources),
+        "recent_events": valid_events,
+    }
+    with open(SEEN_FILE, "w", encoding="utf-8") as f:
+        json.dump(state_to_save, f, indent=2, ensure_ascii=False)
+    return state_to_save
 
 
 def main():
     if not WEBHOOK_URL:
         raise ValueError("找不到 DISCORD_WEBHOOK_URL，請檢查 GitHub Secrets 設定。")
 
-    is_first_run, seen_ids, initialized_sources = load_state()
+    is_first_run, seen_ids, initialized_sources, recent_events = load_state()
     seen_set = set(seen_ids)
 
     matched_alerts = []
@@ -538,12 +643,7 @@ def main():
             initialized_sources.add(source_name)
             newly_initialized.append(source_name)
 
-    state_to_save = {
-        "seen_ids": (seen_ids + new_ids)[-6000:],
-        "initialized_sources": sorted(initialized_sources),
-    }
-    with open(SEEN_FILE, "w", encoding="utf-8") as f:
-        json.dump(state_to_save, f, indent=2, ensure_ascii=False)
+    all_seen_ids = seen_ids + new_ids
 
     # 僅在需要呼叫 AI 時才向 Google AI Studio 查詢模型清單
     need_ai = bool(matched_alerts) or is_first_run or bool(newly_initialized) or IS_MANUAL_RUN
@@ -551,7 +651,40 @@ def main():
 
     ai_status_text = "未設定 GEMINI_API_KEY（目前僅顯示原文摘錄）" if not GEMINI_API_KEY else "待命中情報時自動觸發"
 
-    # 1. 準備體檢卡片與示範卡片
+    # 1. 正式審查並推播既有來源的新警報（單次上限 10 則，通過 AI 守門員才推播）
+    pushed_count = 0
+    blocked_logs = []
+    print(f"初篩命中 {len(matched_alerts)} 則新情報，啟動 AI 守門員與 72 小時去重審查...")
+
+    for tag, color, src, title, link, summary in matched_alerts[:15]:
+        if pushed_count >= 10:
+            break
+
+        eval_res = evaluate_with_gemini(title, summary, tag, candidate_models, recent_events)
+        if eval_res["summary"]:
+            ai_status_text = f"守門員運作正常（模型：`{eval_res['model_meta']}`）"
+
+        if not eval_res["should_push"]:
+            msg = f"🚫 [攔截] {title[:40]}...（{eval_res['reason']}）"
+            print(msg)
+            blocked_logs.append(f"• {title[:35]}（{eval_res['reason']}）")
+            time.sleep(1.0)
+            continue
+
+        embed = build_embed(tag, color, src, title, link, summary, ai_summary=eval_res["summary"] or "")
+        send_discord([embed])
+        pushed_count += 1
+
+        # 立即寫入去重清單，防止同一輪掃描的其他媒體重複推播
+        fp = eval_res["fingerprint"] or strip_html(title)[:30]
+        recent_events.append({"ts": int(time.time()), "fp": fp})
+        print(f"✅ [放行推播] {title[:40]}...（指紋：{fp}）")
+        time.sleep(2.0)
+
+    # 儲存最新狀態（含剛推播的 72 小時事件指紋）
+    saved_state = save_state(all_seen_ids, initialized_sources, recent_events)
+
+    # 2. 體檢卡片與手動測試回報
     if is_first_run or newly_initialized or IS_MANUAL_RUN:
         preview_items = new_source_samples[:2]
         if IS_MANUAL_RUN and not preview_items and not matched_alerts and manual_demo_item:
@@ -559,32 +692,42 @@ def main():
 
         preview_embeds = []
         for tag, color, src, title, link, summary in preview_items:
-            ai_text, ai_meta = summarize_with_gemini(title, summary, tag, candidate_models)
-            if ai_text:
-                ai_status_text = f"運作正常（自動選用最聰明可用模型：`{ai_meta}`）"
-                time.sleep(1.5)
+            eval_res = evaluate_with_gemini(title, summary, tag, candidate_models, recent_events)
+            if eval_res["model_meta"] and GEMINI_API_KEY and "HTTP" not in eval_res["model_meta"]:
+                ai_status_text = f"守門員運作正常（模型：`{eval_res['model_meta']}`）"
             elif GEMINI_API_KEY:
-                ai_status_text = f"呼叫異常（{ai_meta}）"
-            preview_embeds.append(build_embed(tag, color, src, title, link, summary, ai_summary=ai_text or ""))
+                ai_status_text = f"呼叫異常（{eval_res['model_meta']}）"
+
+            verdict_prefix = (
+                f"✅ 守門員判定：放行（{eval_res['reason']}）\n"
+                if eval_res["should_push"]
+                else f"🚫 守門員判定：正式排程將攔截（{eval_res['reason']}）\n"
+            )
+            demo_summary = verdict_prefix + (eval_res["summary"] or "（攔截項目不產出推播摘要）")
+            preview_embeds.append(build_embed(tag, color, src, title, link, summary, ai_summary=demo_summary))
+            time.sleep(1.5)
 
         desc_lines = [
-            f"🤖 **AI 一句話總結狀態：**{ai_status_text}",
+            f"🛡️ **AI 守門員狀態：**{ai_status_text}",
+            f"📡 **本次成功連線（{len(ok_sources)} / {len(FEEDS)} 個來源）：**\n" + ("、".join(ok_sources) if ok_sources else "無"),
+            (
+                f"🗂️ **網址去重：**{len(saved_state['seen_ids'])} 筆｜"
+                f"**72h 事件記憶：**{len(saved_state['recent_events'])} 件\n"
+                f"📊 **本次審查：**初篩 {len(matched_alerts)} 則 → ✅ 放行 {pushed_count} 則 / 🚫 攔截 {len(blocked_logs)} 則"
+            ),
         ]
         if candidate_models:
-            desc_lines.append("🧠 **偵測到候選模型（聰明→輕量）：**\n" + " → ".join(candidate_models[:6]))
+            desc_lines.append("🧠 **候選模型（聰明→輕量）：**\n" + " → ".join(candidate_models[:6]))
+        if blocked_logs:
+            desc_lines.append("🚫 **本次攔截紀錄：**\n" + "\n".join(blocked_logs[:5]))
         if SKIPPED_MODEL_LOGS:
-            desc_lines.append("⏭️ **已自動跳過（免費層未開放或限流）：**\n" + "、".join(SKIPPED_MODEL_LOGS[:6]))
-
-        desc_lines.extend([
-            f"📡 **本次成功連線（{len(ok_sources)} / {len(FEEDS)} 個來源）：**\n" + ("、".join(ok_sources) if ok_sources else "無"),
-            f"🗂️ **累積去重紀錄：**{len(state_to_save['seen_ids'])} 筆｜**本次新命中警報：**{len(matched_alerts)} 則",
-        ])
+            desc_lines.append("⏭️ **已自動跳過模型：**\n" + "、".join(SKIPPED_MODEL_LOGS[:6]))
         if newly_initialized:
             desc_lines.append("🆕 **本次新接入並建檔完成：**\n" + "、".join(newly_initialized))
         if failed_sources:
             desc_lines.append("⚠️ **本次連線失敗（已自動跳過）：**\n" + "、".join(failed_sources))
 
-        title_text = "✅ 旅遊 Bug 雷達升級與體檢完成" if (is_first_run or newly_initialized) else "🩺 旅遊 Bug 雷達手動測試回報"
+        title_text = "✅ 旅遊 Bug 雷達（含 AI 防線）升級完成" if (is_first_run or newly_initialized) else "🩺 旅遊 Bug 雷達（含 AI 防線）手動測試回報"
         status_embed = {
             "title": title_text,
             "description": "\n\n".join(desc_lines)[:3900],
@@ -592,14 +735,6 @@ def main():
         }
         send_discord([status_embed] + preview_embeds)
         print("狀態體檢卡片已發送至 Discord。")
-
-    # 2. 正式推播既有來源的新警報（單次上限 10 則）
-    print(f"本次命中 {len(matched_alerts)} 則新情報。")
-    for tag, color, src, title, link, summary in matched_alerts[:10]:
-        ai_text, _ = summarize_with_gemini(title, summary, tag, candidate_models)
-        embed = build_embed(tag, color, src, title, link, summary, ai_summary=ai_text or "")
-        send_discord([embed])
-        time.sleep(2.0)
 
 
 if __name__ == "__main__":
