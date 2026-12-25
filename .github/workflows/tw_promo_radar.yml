@@ -1,0 +1,43 @@
+name: Taiwan Flight Promo Radar
+
+on:
+  schedule:
+    # 每 2 小時的第 25 分鐘掃描（錯開其他雷達，避免寫入衝突）
+    - cron: '25 */2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check-tw-promos:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 下載專案檔案
+        uses: actions/checkout@v4
+
+      - name: 設定 Python 環境
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 安裝套件
+        run: pip install feedparser requests
+
+      - name: 執行台灣出發機票促銷雷達
+        env:
+          DISCORD_TW_PROMO_WEBHOOK_URL: ${{ secrets.DISCORD_TW_PROMO_WEBHOOK_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python tw_promo_monitor.py
+
+      - name: 儲存已讀紀錄
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add tw_promo_seen.json
+          if ! git diff --staged --quiet; then
+            git commit -m "Update tw_promo_seen.json"
+            git pull --rebase origin main
+            git push
+          fi
