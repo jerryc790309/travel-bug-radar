@@ -118,11 +118,12 @@ PROMO_SIGNAL_KEYWORDS = [
     "sale", "offer", "promo"
 ]
 
-# 排除無關雜訊與常駐 OTA 折扣碼懶人包
+# 排除無關雜訊、常駐 OTA 折扣碼懶人包與航空聯名餐飲新聞
 NOISE_KEYWORDS = [
     "財報", "股價", "營收", "EPS", "徵才", "招募", "罷工", "延誤",
     "迫降", "事故", "空服員", "機師", "貨運", "開箱", "評測", "年終獎金",
-    "折扣碼", "優惠碼", "懶人包"
+    "折扣碼", "優惠碼", "懶人包",
+    "燒肉", "料理", "套餐", "牛舌", "餐廳", "美食", "星胡同", "聯名餐"
 ]
 
 
@@ -232,14 +233,13 @@ def _call_gemini_api(model: str, prompt: str, use_search: bool):
     if use_search:
         payload["tools"] = [{"google_search": {}}]
 
-    resp = requests.post(url, headers=headers, json=payload, timeout=35)
-    return resp
+    return requests.post(url, headers=headers, json=payload, timeout=35)
 
 
 def summarize_promo_with_gemini(title: str, summary: str, source: str, candidate_models: list):
     """
-    啟用 Google 搜尋聯網（Google Search Grounding）：
-    讓 Gemini 主動搜尋該則促銷的完整報導與官網細節，直接挖出購票期間、適用出發時間區段與各航點價格。
+    優先啟用 Google 搜尋聯網查證完整時間區段與航點；
+    若遇 400（不支援工具）或 429（免費聯網配額受限），自動降級改跑一般模式，確保穩定輸出。
     """
     if not GEMINI_API_KEY:
         return None, "未設定 GEMINI_API_KEY"
@@ -248,7 +248,7 @@ def summarize_promo_with_gemini(title: str, summary: str, source: str, candidate
     prompt = (
         "你是專為台灣旅客服務的機票促銷精算師。請使用 Google 搜尋查證以下這則機票促銷的完整內容（包含購票期間、適用出發日期區段、促銷航點與價格），並先做嚴格過濾：\n"
         "【強制過濾規則】如果查證後發現這則資訊的主角是「任何中國大陸籍航空（如國航、東航、南航、廈航、海航、川航、吉祥、春秋等）」，"
-        "或是「必須在中國大陸城市轉機」，或是「只是常駐信用卡／訂房網折扣碼懶人包、與具體航線機票特價無關」，請**只輸出單獨四個英文字母 `SKIP`**，不要輸出其他任何文字。\n\n"
+        "或是「必須在中國大陸城市轉機」，或是「只是常駐信用卡／訂房網折扣碼懶人包、聯名餐廳美食，與具體航線機票特價無關」，請**只輸出單獨四個英文字母 `SKIP`**，不要輸出其他任何文字。\n\n"
         "若符合「台灣出發、非中國籍且非中國轉機」的真實機票促銷，請務必把你查到的具體時間與航點整理出來，用「繁體中文（台灣用語，禁止簡體中文）」嚴格依照以下 4 行格式輸出（總字數 240 字內，若真的查無公開資料才填「官網未明列」）：\n"
         "📅 **購票期間：** [例如：即日起～2026/12/31 23:59]\n"
         "🗓️ **適用出發區段：** [例如：2027/02/01～2027/06/30（註明連假是否除外）]\n"
@@ -264,7 +264,7 @@ def summarize_promo_with_gemini(title: str, summary: str, source: str, candidate
         if model in FAILED_MODELS_THIS_RUN:
             continue
 
-        # 優先嘗試開啟 Google 搜尋聯網；若該模型回傳 400（不支援工具），自動降級為純文字模式
+        # 優先嘗試開啟 Google 搜尋聯網；遇 400 或 429 自動降級為一般模式
         for use_search in (True, False):
             try:
                 resp = _call_gemini_api(model, prompt, use_search=use_search)
@@ -280,8 +280,9 @@ def summarize_promo_with_gemini(title: str, summary: str, source: str, candidate
                             return result_text[:800], tag
                     last_err = f"{model}(空回傳)"
                     break
-                elif resp.status_code == 400 and use_search:
-                    print(f"[INFO] {model} 不支援聯網搜尋工具，改試一般模式")
+                elif resp.status_code in (400, 429) and use_search:
+                    print(f"[INFO] {model} 聯網搜尋受限 (HTTP {resp.status_code})，改試一般模式")
+                    time.sleep(1.0)
                     continue
                 elif resp.status_code == 401:
                     return None, "API Key 無效 (HTTP 401)"
@@ -385,7 +386,7 @@ def main():
         seen_set, initialized_sources, is_first_run, new_ids
     )
 
-    # 手動測試時若沒有全新文章，從剛抓到的文章中挑 2 則近期促銷做聯網查證示範
+    # 手動測試時若沒有全新文章，從剛抓到的文章中挑 2 則近期促銷做示範
     manual_demos = []
     if IS_MANUAL_RUN and not rss_alerts and not rss_samples:
         for src_name, url in PROMO_FEEDS[:2]:
@@ -407,7 +408,7 @@ def main():
     need_ai = bool(rss_alerts) or is_first_run or IS_MANUAL_RUN
     candidate_models = discover_gemini_models() if (need_ai and GEMINI_API_KEY) else []
 
-    # A. 首次上線或手動測試：發送體檢卡＋最多 2 則聯網查證示範卡
+    # A. 首次上線或手動測試：發送體檢卡＋最多 2 則示範卡
     if is_first_run or IS_MANUAL_RUN:
         demo_embeds = []
         ai_model_used = "待觸發"
@@ -424,7 +425,7 @@ def main():
                 time.sleep(1.5)
 
         desc_lines = [
-            f"🤖 **AI 聯網查證模型：**`{ai_model_used}`（自動上網查時間區段與航點）",
+            f"🤖 **AI 查證模型：**`{ai_model_used}`（聯網受限時自動降級）",
             f"📡 **全航司促銷源成功（{len(rss_ok)}/{len(PROMO_FEEDS)}）：**\n" + ("、".join(rss_ok) if rss_ok else "無"),
             f"🗂️ **累積去重紀錄：**{len(seen_ids) + len(new_ids)} 筆｜**本次新命中：**{len(rss_alerts)} 則",
         ]
@@ -432,7 +433,7 @@ def main():
             desc_lines.append("⚠️ **暫時無新文章的群組：**" + "、".join(rss_fail))
 
         status_embed = {
-            "title": "🩺 台灣出發全航司促銷雷達體檢回報（聯網查證版）",
+            "title": "🩺 台灣出發全航司促銷雷達體檢回報",
             "description": "\n\n".join(desc_lines)[:3900],
             "color": 3066993,
         }
