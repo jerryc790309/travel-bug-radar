@@ -627,7 +627,11 @@
     "75f74a03818455c87f6ba0af2480297e",
     "e71a4e45586b8739f6d34141709e32b0",
     "55e28a84fea9391e7fd70be45945cba5",
-    "5c7ba772729a6dee713884aeab6d29d5"
+    "5c7ba772729a6dee713884aeab6d29d5",
+    "62c274737fc71653e6e63d8eecfa79ea",
+    "36ef749fb1dec505f853b7ea96e155aa",
+    "feff6e2d0fe2761d1ad0333ac2c42184",
+    "ce06ebd454abbca79607e06e1aa9b11e"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -663,5 +667,10 @@
     "View from the Wing",
     "美卡指南"
   ],
-  "recent_events": []
+  "recent_events": [
+    {
+      "ts": 1798193952,
+      "fp": "漢莎航空Miles&More哩程特賣60%加碼"
+    }
+  ]
 }
