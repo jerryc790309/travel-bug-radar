@@ -1068,7 +1068,18 @@
     "e76b85ea61f947ae72178cbfcec9306f",
     "32da4530b3bb97939d35d28955640e16",
     "a3a86e07cff047ff796f796c57e66d62",
-    "a0069acabcd43e48d229f62adecd42a2"
+    "a0069acabcd43e48d229f62adecd42a2",
+    "adf0b590873fcf681631ff461c1e1e25",
+    "0ee078c66b89ae1d805e554b9e789079",
+    "087a6b9d363c4bb5a579c2a0c8d5e1da",
+    "cb6ab638f6dada2ce4e09e91cca35f07",
+    "980cf2be72b0e9d095ebd6ab3acdb179",
+    "bda8734ff004ae5183564dbeb2e37191",
+    "90c924929aad0dba83644813fb52115b",
+    "6bdbd8a91d145e295c3b17b5abb27694",
+    "0722748625bbb1e4cb163b8a9d38e2d7",
+    "ec17d10b08c529207019848f27038619",
+    "7204f3bac1bc785ab40d05db50ac34d2"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1105,10 +1116,6 @@
     "美卡指南"
   ],
   "recent_events": [
-    {
-      "ts": 1798214383,
-      "fp": "ANA與IHG會籍匹配可能提早結束"
-    },
     {
       "ts": 1798441539,
       "fp": "SeatSpy Review: Is It Worth It"
