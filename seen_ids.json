@@ -1050,7 +1050,25 @@
     "ce0c7888c34e40b8d7f903519349c834",
     "d2972ed32ef32333b2d31f86124e56bb",
     "46338c3c40733708dd9d8be24c39291c",
-    "afc77d20e748df79aa02afce14013b36"
+    "afc77d20e748df79aa02afce14013b36",
+    "fa354fbefbabde0028b112628b47e697",
+    "c1fff4498f10726c5a1f2e8280d8cfeb",
+    "424e7b48af6ff8a8ad0df855626c2021",
+    "2be4bc2c4396ed97efa2c5f2323a284a",
+    "fb32eb72d47e6a68900445148899c879",
+    "6950d28ddf4f784ea1e3d640e8209a4b",
+    "3e0073d2a1adbd52cedfc60325350bfb",
+    "dce08ce823d217894e76d2c405098b61",
+    "a99dee6596a51a0350c7aa4e0a48f87c",
+    "a1b8a17855c3a83dac2702ff98f09bbf",
+    "8c9b9e383b7ea1268d9327f5a7414ed6",
+    "3ea45bfe9fd46f2f0db2e5513bfdfeec",
+    "3b0c231cd733d00e57a865e4a399d277",
+    "3c277153c78a1903bda50ce80488e638",
+    "e76b85ea61f947ae72178cbfcec9306f",
+    "32da4530b3bb97939d35d28955640e16",
+    "a3a86e07cff047ff796f796c57e66d62",
+    "a0069acabcd43e48d229f62adecd42a2"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1094,6 +1112,10 @@
     {
       "ts": 1798441539,
       "fp": "SeatSpy Review: Is It Worth It"
+    },
+    {
+      "ts": 1798471754,
+      "fp": "漢莎航空曼谷飛慕尼黑商務艙哩程票"
     }
   ]
 }
