@@ -1008,7 +1008,11 @@
     "01125cce3fb386d5b4d141c7158f0207",
     "4f715f7e1c650b45badd9153a82c6c55",
     "977ba5d0861be9f9e5cf2eb51cc34c7e",
-    "d6fa3fe46a8c2f0e6505f3713f837151"
+    "d6fa3fe46a8c2f0e6505f3713f837151",
+    "97b2bcfbe69eaab727638455f4d5507f",
+    "b29932c8327bbad2716bd79c1d24350a",
+    "3c3887bb9c5255d0221b6e8e59eaaf41",
+    "dd7aeccfb724ae067c119f1144a5e2b9"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1045,10 +1049,6 @@
     "美卡指南"
   ],
   "recent_events": [
-    {
-      "ts": 1798193952,
-      "fp": "漢莎航空Miles&More哩程特賣60%加碼"
-    },
     {
       "ts": 1798202343,
       "fp": "高雄五星酒店跨年夜5元標錯價事件"
