@@ -1001,7 +1001,9 @@
     "14f1bb2ef803359cacd07bc0a6b95a34",
     "5f1476b559eb8cddb96c518c15f94195",
     "bb21092cec7b309e266e79ea8ddb1f59",
-    "76e01e31c72f64bc7ad7f03284aa6932"
+    "76e01e31c72f64bc7ad7f03284aa6932",
+    "9c104381bbab48067d0c23287aacc172",
+    "53cee5a979402baf990cbc437bac06bc"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1049,6 +1051,10 @@
     {
       "ts": 1798214383,
       "fp": "ANA與IHG會籍匹配可能提早結束"
+    },
+    {
+      "ts": 1798441539,
+      "fp": "SeatSpy Review: Is It Worth It"
     }
   ]
 }
