@@ -1024,7 +1024,17 @@
     "c389271b4d06e8e2418e9ad3068f9a4b",
     "3fe1745faca27685a1e2fa9a647b1681",
     "1b3aea4a76ec8d25e6e9187e8af260bb",
-    "dcbc4b024b5afb7b6b4d8fd706d81fb8"
+    "dcbc4b024b5afb7b6b4d8fd706d81fb8",
+    "804e836716093b2ef54ff9935e079d58",
+    "38459061f9cfb7ce0149b497ed073424",
+    "756799613359dfd0dd40aa665b505836",
+    "523746df1c8981ea3335eca9884e1bed",
+    "10b2266b75348b31a3997e70adb81222",
+    "61cabf25b20d06ccf426f00f2dc6078a",
+    "810a7f25f5ae4539d2ec6349b97dc6ca",
+    "448580b896adce8ced5de43696cbd549",
+    "9f8e8204edeb333c158cb6ac80f81fca",
+    "42bf7071af2dbc77957d5b1827c24a52"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1061,10 +1071,6 @@
     "美卡指南"
   ],
   "recent_events": [
-    {
-      "ts": 1798202343,
-      "fp": "高雄五星酒店跨年夜5元標錯價事件"
-    },
     {
       "ts": 1798214383,
       "fp": "ANA與IHG會籍匹配可能提早結束"
