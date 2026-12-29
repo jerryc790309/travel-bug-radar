@@ -1153,7 +1153,11 @@
     "cb135a8511d08a90b5d38792a0535731",
     "44fbbb399e89afccac9cad3de31e86c5",
     "123f19acef5bfa10eda23c9f6a0ba668",
-    "5eb9a1c432eb16a8042788122dd36720"
+    "5eb9a1c432eb16a8042788122dd36720",
+    "89b60ffd6e0ecdfbc288a5a49abfc324",
+    "c286697a617f0dfe9fe452a1886d8ada",
+    "24e33ec5cb88b27cc48d009114e1fbfd",
+    "1462d3cb3423422731717229dbfa7b0c"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1197,6 +1201,10 @@
     {
       "ts": 1798471754,
       "fp": "漢莎航空曼谷飛慕尼黑商務艙哩程票"
+    },
+    {
+      "ts": 1798511919,
+      "fp": "Negative Bank of America Prefe"
     }
   ]
 }
