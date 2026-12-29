@@ -1218,7 +1218,20 @@
     "c5850a078f5c566f7bf95864cffb187c",
     "78f0fbfab052328e9c46247b36a38ff9",
     "48a77d06480e0c37348fe0de443cc389",
-    "0be51843b1dda3872b001f158eefd05e"
+    "0be51843b1dda3872b001f158eefd05e",
+    "16401e68d3423601c7022c8557db2c1c",
+    "84895e3a7a2f14e8c63191fbfee2705a",
+    "eef2c0d98096617034e21c14c2d138e7",
+    "06d75d04c57c62129f0184604887ae23",
+    "20b74e0f03ec6d64568a27b88a92dbb5",
+    "129f5b96fba7cebc945171ac36add075",
+    "f175c42c8414705023fddfd516b6186f",
+    "044841a1bc82e09bb30becec22e3fc4d",
+    "057a8e678efc743f5f0aaeae032cb57c",
+    "53609924d04fd4f54a1126a6638efb7c",
+    "a4fe9583b11f58af30e5d6a14563aa0f",
+    "6a7956fd7886143066249d7248769bbd",
+    "1a96b27a36212e8102295a7c633a7bf5"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1274,6 +1287,10 @@
     {
       "ts": 1798554486,
       "fp": "達美航空歐美商務艙1400美元標錯價"
+    },
+    {
+      "ts": 1798557636,
+      "fp": "Last Call: Get a Big 40% Boost"
     }
   ]
 }
