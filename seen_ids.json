@@ -1205,7 +1205,20 @@
     "6348f03f7e2f77a6f128fbca21deb855",
     "ebd02a4bcb89dc998633def8737aeee3",
     "bd2a2c59e12ee5b461311c46598c7996",
-    "d85767a8fca7eaa5628fa012d506eab8"
+    "d85767a8fca7eaa5628fa012d506eab8",
+    "7adb718e6ec8ec71e6805dd0c277ad82",
+    "8fd631b5b62a9c65763a30f8e8178225",
+    "3f985efd82ef92bb8d29b31558580eb4",
+    "a58c3d7b70dd02759e8460def880b76a",
+    "b6c6681c062a0b425c7e3e0ba0345a54",
+    "c70d8de45e56dcc4c172c455a47352bb",
+    "fd61b333247ac2cd895ca8a7f5344b35",
+    "838d6e1e6fa69f3cb994a1ac2f217ff4",
+    "7f4f339ce3eb18d3acd71d9fa6a98000",
+    "c5850a078f5c566f7bf95864cffb187c",
+    "78f0fbfab052328e9c46247b36a38ff9",
+    "48a77d06480e0c37348fe0de443cc389",
+    "0be51843b1dda3872b001f158eefd05e"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1257,6 +1270,10 @@
     {
       "ts": 1798540514,
       "fp": "溫德姆點數特賣最高加贈100%"
+    },
+    {
+      "ts": 1798554486,
+      "fp": "達美航空歐美商務艙1400美元標錯價"
     }
   ]
 }
