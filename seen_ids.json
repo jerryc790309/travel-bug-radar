@@ -1239,7 +1239,23 @@
     "6819da76c7d1f8a02ef780f06a309ec0",
     "dff83e4cde3456a721057f0519ee2930",
     "3169d1bba079f0a039bd8dcfba55f6a3",
-    "ca3695b5fee5cc0c41bca1de75d1f3f2"
+    "ca3695b5fee5cc0c41bca1de75d1f3f2",
+    "c91b8213358dd1685a000b21c48896d3",
+    "38828b96b18b28933e2216861d63df1c",
+    "a2dc83f77d7bcc33943bd1fd646681c2",
+    "ae6d66cba40e54a2d521842727b7c0c2",
+    "195572da7d49d4f196017c1fa7f78123",
+    "37ef2aa66d39b5eec735ee786825a4e9",
+    "6941948ffb1ed0977ca10d7d302fdaac",
+    "5e98b4d35d01af4d3551558f5dbd9197",
+    "6ff0f3f7aec4c63921a18608e2095443",
+    "9e76c7a69c8ca66c5f3cf3f82e780b07",
+    "470987702d73c64826f4e0556ef0b775",
+    "b74108e20ebbcffb9acd9ca20726abd8",
+    "a8b8fb358262ad8fa1de3dc0a377c4ea",
+    "43eb12a13346cd83519c5baefb54c761",
+    "8dc1eb6476301403c38fea4515a52c3c",
+    "e2fd73c524a3f80ec23bcdb6854a10c5"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1299,6 +1315,14 @@
     {
       "ts": 1798557636,
       "fp": "Last Call: Get a Big 40% Boost"
+    },
+    {
+      "ts": 1798564622,
+      "fp": "Iberia’s Christmas Gift To Fre"
+    },
+    {
+      "ts": 1798564655,
+      "fp": "Get Bilt Gold Status Till 2029"
     }
   ]
 }
