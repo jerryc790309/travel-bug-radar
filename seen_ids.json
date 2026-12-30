@@ -1471,7 +1471,21 @@
     "d2564aa2c0f7bb9b81a3e699410c3cf4",
     "d8f16729ea859717463d7297f71d2c2f",
     "2ce752a1a97bba5a21f918df087cb7bb",
-    "6a9cb5b777025ca5ee1e9c93fe623159"
+    "6a9cb5b777025ca5ee1e9c93fe623159",
+    "4e63ae57ada0050785ff709d19579020",
+    "cb0245e0b82b2db66de9e43372ceffea",
+    "89e9aad123598217f4ab636663c06780",
+    "89ec810d561be8d9b83331cd97679e0d",
+    "62b22d3d43785b01bd6f46f923d26663",
+    "9fd97544923fab3a63778c7af44cbc02",
+    "06a425fa25d5364ca3c5f70ce46bc7c6",
+    "b20a718b42ebfc3b31f620cdee192b75",
+    "af9795e1ba16213da8aac1a277b3cb37",
+    "c563b4d398e36966510647c8dac05af9",
+    "feff7d82b8d3fc67a10d80fe64c21c09",
+    "9fb9864b605a2ffd416672b1a6c6acb8",
+    "dc5782c361b2b4b7351367638c406dbc",
+    "20127ea60279c2237732cacefa0a519b"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1546,6 +1560,14 @@
     {
       "ts": 1798601940,
       "fp": "希爾頓點數特賣創歷史新高120%加贈"
+    },
+    {
+      "ts": 1798650869,
+      "fp": "肯亞航空Asante會籍配對天合高卡"
+    },
+    {
+      "ts": 1798650946,
+      "fp": "海灣航空雅典飛馬尼拉商務艙1199歐元"
     }
   ]
 }
