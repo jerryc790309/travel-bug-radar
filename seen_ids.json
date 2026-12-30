@@ -1313,7 +1313,12 @@
     "b35200558c7f792892bda184640d4d41",
     "41eccc27295c7bfb43225ed94a6378e4",
     "d883084692c1bafd716f584124fb100c",
-    "01f0460977fc92b1dd5bddbf71528f78"
+    "01f0460977fc92b1dd5bddbf71528f78",
+    "4a4b85839bd9c4eaced1fa9323828158",
+    "21df045f617b87861b840003f49c4658",
+    "26a574963b985b594af56624a3e9c391",
+    "4a979744435ab8a774f9913fb22a610a",
+    "a3ea4079a0f56521dabdc6cde4329c8a"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1381,6 +1386,10 @@
     {
       "ts": 1798564655,
       "fp": "Get Bilt Gold Status Till 2029"
+    },
+    {
+      "ts": 1798601940,
+      "fp": "希爾頓點數特賣創歷史新高120%加贈"
     }
   ]
 }
