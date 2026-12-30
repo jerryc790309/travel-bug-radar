@@ -1,3 +1,4 @@
+import calendar
 import hashlib
 import html
 import json
@@ -11,7 +12,8 @@ import requests
 WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 SEEN_FILE = "seen_ids.json"
-EVENT_DEDUP_HOURS = 72  # 跨媒體語意去重記憶時效（小時）
+EVENT_DEDUP_HOURS = 72      # 跨媒體語意去重記憶時效（小時）
+MAX_ARTICLE_AGE_DAYS = 14   # 硬性時間防線：超過 14 天的舊文章直接略過
 IS_MANUAL_RUN = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
 
 # 備用預設模型清單（僅在自動查詢可用模型 API 失敗時使用）
@@ -68,8 +70,8 @@ FEEDS = [
     ("Miles to Memories", "https://milestomemories.com/feed/", "standard"),
     ("Turning Left for Less", "https://www.turningleftforless.com/feed/", "standard"),
     ("Prince of Travel", "https://princeoftravel.com/feed/", "standard"),
-    # --- Trip+ 雙軌繞道（避開官網 Cloudflare 403） ---
-    ("Trip+ 部落格 (GNews繞道)", gnews_rss("site:blog.tripplus.cc", lang="zh-TW"), "standard"),
+    # --- Trip+ 雙軌繞道（避開官網 Cloudflare 403，限定近 7 天） ---
+    ("Trip+ 部落格 (GNews繞道)", gnews_rss("site:blog.tripplus.cc when:7d", lang="zh-TW"), "standard"),
     ("Trip+ YouTube 快訊", "https://www.youtube.com/feeds/videos.xml?channel_id=UC_8FORIWTUF6YcP_5LEgqFQ", "title_only"),
     # --- 10 個常見歐美與亞太主力情報源 ---
     ("View from the Wing", "https://viewfromthewing.com/feed/", "standard"),
@@ -82,10 +84,10 @@ FEEDS = [
     ("Suitesmile", "https://suitesmile.com/feed/", "standard"),
     ("Point Hacks", "https://www.pointhacks.com.au/feed/", "standard"),
     ("Executive Traveller", "https://www.executivetraveller.com/home/index.rss", "standard"),
-    # --- 台灣重點旅遊創作者（繞道 FB 封鎖） ---
+    # --- 台灣重點旅遊創作者（繞道 FB 封鎖，限定近 7 天） ---
     ("機票甜心甜甜哥 (部落格)", "https://mrbonbonstravelmap.com/feed/", "standard"),
-    ("機票甜心甜甜哥 (GNews繞道)", gnews_rss('site:mrbonbonstravelmap.com OR "機票甜心甜甜哥"', lang="zh-TW"), "standard"),
-    ("旅程任意門 方格子 (GNews繞道)", gnews_rss('site:vocus.cc ("freedog" OR "旅程任意門" OR "Kumo0857")', lang="zh-TW"), "standard"),
+    ("機票甜心甜甜哥 (GNews繞道)", gnews_rss('(site:mrbonbonstravelmap.com OR "機票甜心甜甜哥") when:7d', lang="zh-TW"), "standard"),
+    ("旅程任意門 方格子 (GNews繞道)", gnews_rss('site:vocus.cc ("freedog" OR "旅程任意門" OR "Kumo0857") when:7d', lang="zh-TW"), "standard"),
     # --- Google News 繞道補位 ---
     (
         "GNews 全球錯誤票與標錯價",
@@ -366,7 +368,7 @@ def evaluate_with_gemini(
         "1. 非旅遊誤抓：與機票、飯店、航空哩程、酒店會籍無關的新聞（例如 AI 科技、財經、軟體錯誤率等）。\n"
         "2. 缺乏台灣實用性：純美國／歐美當地信用卡活動（例如 Chase、Amex US、Bilt、Capital One 轉點加碼或福利調整）、歐美限定禮品卡／返利網（如 Rove、Instacart），或僅限歐美居民參與的冷門活動。\n"
         "3. 中國大陸籍航空排除：純粹關於中國大陸籍航空（國航、東航、南航、廈航、海航、川航、吉祥、春秋等）或需在中國大陸轉機的機票促銷。\n"
-        "4. 無效或非即時情報：已經確定失效／下架、純盤點「歷年標錯價懶人包」、事後回顧新聞、多則無關雜訊拼湊的週報懶人包，或毫無實戰價值的空泛報導。\n"
+        "4. 無效或非即時情報：已經確定失效／下架、純盤點「歷年標錯價懶人包」、教學科普文、事後回顧新聞、多則無關雜訊拼湊的週報懶人包，或毫無實戰價值的空泛報導。\n"
         "5. 短時間重複事件：與下方「過去 72 小時已推播事件清單」屬於同一事件（例如不同媒體報導同一件標錯價、業者澄清或後續追蹤）。\n\n"
         f"【過去 72 小時已推播事件清單】\n{recent_block}\n\n"
         "【待審查情報】\n"
@@ -621,6 +623,13 @@ def main():
         is_new_source = source_name not in initialized_sources
 
         for entry in feed.entries[:20]:
+            # 硬性時間防線：超過 14 天的舊文章直接略過（不進 AI、不推播）
+            pub_struct = entry.get("published_parsed") or entry.get("updated_parsed")
+            if pub_struct:
+                pub_ts = calendar.timegm(pub_struct)
+                if (time.time() - pub_ts) > MAX_ARTICLE_AGE_DAYS * 86400:
+                    continue
+
             raw_id = entry.get("id") or entry.get("link") or entry.get("title", "")
             entry_hash = hashlib.md5(raw_id.encode("utf-8")).hexdigest()
 
