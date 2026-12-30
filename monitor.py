@@ -330,10 +330,11 @@ def evaluate_with_gemini(
     recent_events: list,
 ):
     """
-    AI 守門員＋一句話摘要。
+    AI 守門員＋真偽／台灣適用性判定＋一句話摘要。
     回傳 dict:
       {
         "should_push": bool,
+        "ai_failed": bool,
         "summary": str | None,
         "fingerprint": str,
         "reason": str,
@@ -343,6 +344,7 @@ def evaluate_with_gemini(
     if not GEMINI_API_KEY:
         return {
             "should_push": True,
+            "ai_failed": False,
             "summary": None,
             "fingerprint": "",
             "reason": "未設定 GEMINI_API_KEY，略過 AI 審查",
@@ -358,9 +360,9 @@ def evaluate_with_gemini(
         "請先嚴格審查以下新聞是否值得推播至台灣旅客的 Discord，再決定放行（should_push: true）或攔截（should_push: false）。\n\n"
         "【嚴格攔截規則（符合以下任一條件，一律回傳 should_push: false）】\n"
         "1. 非旅遊誤抓：與機票、飯店、航空哩程、酒店會籍無關的新聞（例如 AI 科技、財經、軟體錯誤率等）。\n"
-        "2. 缺乏台灣實用性：僅限歐美／美國當地信用卡、禮品卡（例如 Rove 等歐美限定返利平台）或台灣旅客極難使用的本土促銷。\n"
+        "2. 缺乏台灣實用性：純美國／歐美當地信用卡活動（例如 Chase、Amex US、Bilt、Capital One 轉點加碼或福利調整）、歐美限定禮品卡／返利網（如 Rove、Instacart），或僅限歐美居民參與的冷門活動。\n"
         "3. 中國大陸籍航空排除：純粹關於中國大陸籍航空（國航、東航、南航、廈航、海航、川航、吉祥、春秋等）或需在中國大陸轉機的機票促銷。\n"
-        "4. 無效或非即時情報：已經確定失效／下架、純盤點「歷年標錯價懶人包」、事後回顧新聞，或毫無實戰價值的空泛報導。\n"
+        "4. 無效或非即時情報：已經確定失效／下架、純盤點「歷年標錯價懶人包」、事後回顧新聞、多則無關雜訊拼湊的週報懶人包，或毫無實戰價值的空泛報導。\n"
         "5. 短時間重複事件：與下方「過去 72 小時已推播事件清單」屬於同一事件（例如不同媒體報導同一件標錯價、業者澄清或後續追蹤）。\n\n"
         f"【過去 72 小時已推播事件清單】\n{recent_block}\n\n"
         "【待審查情報】\n"
@@ -372,8 +374,8 @@ def evaluate_with_gemini(
         "{\n"
         '  "should_push": true 或 false,\n'
         '  "reason": "15～30 字簡短說明放行或攔截原因",\n'
-        '  "event_fingerprint": "若放行，用 10～20 字濃縮事件核心供 72 小時去重（例：Klook萬豪跨年5元標錯價）；若攔截則留空字串",\n'
-        '  "summary": "若放行，用剛好一句話（45～80 字）點出具體航空／飯店優惠內容與對台灣旅客的實戰判斷；若攔截則留空字串"\n'
+        '  "event_fingerprint": "若放行，用 10～20 字濃縮事件核心供 72 小時去重（例：達美歐美商務艙1400美元標錯價）；若攔截則留空字串",\n'
+        '  "summary": "若放行，請固定用以下格式回傳（約 55～100 字）：【真偽與台灣適用性】真實有效／疑似系統烏龍／需外站出發（擇一簡述對台灣旅客的適用門檻）｜【一句話簡介】直接點出航司／飯店／折扣或改表重點與實戰建議；若攔截則留空字串"\n'
         "}"
     )
 
@@ -408,11 +410,12 @@ def evaluate_with_gemini(
                     parsed = parse_gatekeeper_json(raw_out)
                     if parsed is not None:
                         should_push = bool(parsed.get("should_push", False))
-                        ai_summary = re.sub(r"\s+", " ", str(parsed.get("summary") or "")).strip(" 「」\"'")[:240]
+                        ai_summary = re.sub(r"\s+", " ", str(parsed.get("summary") or "")).strip(" 「」\"'")[:280]
                         fingerprint = re.sub(r"\s+", " ", str(parsed.get("event_fingerprint") or "")).strip()[:60]
                         reason = re.sub(r"\s+", " ", str(parsed.get("reason") or "")).strip()[:80]
                         return {
                             "should_push": should_push,
+                            "ai_failed": False,
                             "summary": ai_summary or None,
                             "fingerprint": fingerprint,
                             "reason": reason or ("放行" if should_push else "AI 判定攔截"),
@@ -437,12 +440,14 @@ def evaluate_with_gemini(
             SKIPPED_MODEL_LOGS.append(reason)
             last_err = reason
 
-    print(f"[WARN] 所有 Gemini 模型皆失敗，改採保底原文推播: {last_err}")
+    # 失敗改採 Fail-Closed：不硬推無 AI 總結的原文，交給下一輪排程重審
+    print(f"[WARN] 所有 Gemini 模型皆失敗，暫不推播並保留下輪重試: {last_err}")
     return {
-        "should_push": True,
+        "should_push": False,
+        "ai_failed": True,
         "summary": None,
         "fingerprint": "",
-        "reason": f"AI 暫時無法連線（{last_err}），保底放行",
+        "reason": f"AI 暫時無法連線（{last_err}），本輪略過待重試",
         "model_meta": last_err,
     }
 
@@ -513,7 +518,7 @@ def build_embed(tag: str, color: int, source: str, title: str, link: str, summar
     clean_summary = strip_html(summary)
     if ai_summary:
         short_orig = clean_summary[:120] + ("..." if len(clean_summary) > 120 else "")
-        desc = f"💡 **AI 一句話總結：**\n{ai_summary}"
+        desc = f"💡 **AI 查證與一句話總結：**\n{ai_summary}"
         if short_orig:
             desc += f"\n\n📝 原文摘錄：{short_orig}"
     else:
@@ -624,7 +629,7 @@ def main():
                     demo_res = classify_entry(title, summary, mode)
                     if demo_res:
                         tag, color = demo_res
-                        manual_demo_item = (tag, color, source_name, title, link, summary)
+                        manual_demo_item = (tag, color, source_name, title, link, summary, entry_hash)
                 continue
 
             seen_set.add(entry_hash)
@@ -633,7 +638,7 @@ def main():
             result = classify_entry(title, summary, mode)
             if result:
                 tag, color = result
-                item = (tag, color, source_name, title, link, summary)
+                item = (tag, color, source_name, title, link, summary, entry_hash)
                 if is_first_run or is_new_source:
                     new_source_samples.append(item)
                 else:
@@ -644,6 +649,7 @@ def main():
             newly_initialized.append(source_name)
 
     all_seen_ids = seen_ids + new_ids
+    retry_hashes = set()
 
     # 僅在需要呼叫 AI 時才向 Google AI Studio 查詢模型清單
     need_ai = bool(matched_alerts) or is_first_run or bool(newly_initialized) or IS_MANUAL_RUN
@@ -656,7 +662,7 @@ def main():
     blocked_logs = []
     print(f"初篩命中 {len(matched_alerts)} 則新情報，啟動 AI 守門員與 72 小時去重審查...")
 
-    for tag, color, src, title, link, summary in matched_alerts[:15]:
+    for tag, color, src, title, link, summary, entry_hash in matched_alerts[:15]:
         if pushed_count >= 10:
             break
 
@@ -665,6 +671,9 @@ def main():
             ai_status_text = f"守門員運作正常（模型：`{eval_res['model_meta']}`）"
 
         if not eval_res["should_push"]:
+            if eval_res.get("ai_failed"):
+                # 若是 API 限流／逾時，移出已讀清單讓下一輪排程自動重審
+                retry_hashes.add(entry_hash)
             msg = f"🚫 [攔截] {title[:40]}...（{eval_res['reason']}）"
             print(msg)
             blocked_logs.append(f"• {title[:35]}（{eval_res['reason']}）")
@@ -681,6 +690,10 @@ def main():
         print(f"✅ [放行推播] {title[:40]}...（指紋：{fp}）")
         time.sleep(2.0)
 
+    # 將因 AI 暫時連線失敗而略過的文章 ID 移除，保留下輪重試
+    if retry_hashes:
+        all_seen_ids = [h for h in all_seen_ids if h not in retry_hashes]
+
     # 儲存最新狀態（含剛推播的 72 小時事件指紋）
     saved_state = save_state(all_seen_ids, initialized_sources, recent_events)
 
@@ -691,9 +704,9 @@ def main():
             preview_items = [manual_demo_item]
 
         preview_embeds = []
-        for tag, color, src, title, link, summary in preview_items:
+        for tag, color, src, title, link, summary, _ in preview_items:
             eval_res = evaluate_with_gemini(title, summary, tag, candidate_models, recent_events)
-            if eval_res["model_meta"] and GEMINI_API_KEY and "HTTP" not in eval_res["model_meta"]:
+            if eval_res["model_meta"] and GEMINI_API_KEY and not eval_res.get("ai_failed"):
                 ai_status_text = f"守門員運作正常（模型：`{eval_res['model_meta']}`）"
             elif GEMINI_API_KEY:
                 ai_status_text = f"呼叫異常（{eval_res['model_meta']}）"
@@ -713,7 +726,7 @@ def main():
             (
                 f"🗂️ **網址去重：**{len(saved_state['seen_ids'])} 筆｜"
                 f"**72h 事件記憶：**{len(saved_state['recent_events'])} 件\n"
-                f"📊 **本次審查：**初篩 {len(matched_alerts)} 則 → ✅ 放行 {pushed_count} 則 / 🚫 攔截 {len(blocked_logs)} 則"
+                f"📊 **本次審查：**初篩 {len(matched_alerts)} 則 → ✅ 放行 {pushed_count} 則 / 🚫 攔截 {len(blocked_logs)} 則（含重試保留 {len(retry_hashes)} 則）"
             ),
         ]
         if candidate_models:
