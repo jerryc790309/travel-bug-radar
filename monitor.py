@@ -51,7 +51,7 @@ def gnews_rss(query: str, lang: str = "en") -> str:
     return f"https://news.google.com/rss/search?q={q}&hl=en-US&gl=US&ceid=US:en"
 
 
-# 雲端穩抓的 29 個一手情報源：(來源名稱, RSS網址, 過濾模式)
+# 雲端穩抓的 32 個一手情報源：(來源名稱, RSS網址, 過濾模式)
 FEEDS = [
     # --- 原有穩抓的 14 個核心情報站 ---
     ("Travel-Dealz", "https://travel-dealz.com/feed/", "standard"),
@@ -82,6 +82,10 @@ FEEDS = [
     ("Suitesmile", "https://suitesmile.com/feed/", "standard"),
     ("Point Hacks", "https://www.pointhacks.com.au/feed/", "standard"),
     ("Executive Traveller", "https://www.executivetraveller.com/home/index.rss", "standard"),
+    # --- 台灣重點旅遊創作者（繞道 FB 封鎖） ---
+    ("機票甜心甜甜哥 (部落格)", "https://mrbonbonstravelmap.com/feed/", "standard"),
+    ("機票甜心甜甜哥 (GNews繞道)", gnews_rss('site:mrbonbonstravelmap.com OR "機票甜心甜甜哥"', lang="zh-TW"), "standard"),
+    ("旅程任意門 方格子 (GNews繞道)", gnews_rss('site:vocus.cc ("freedog" OR "旅程任意門" OR "Kumo0857")', lang="zh-TW"), "standard"),
     # --- Google News 繞道補位 ---
     (
         "GNews 全球錯誤票與標錯價",
