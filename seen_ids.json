@@ -1565,7 +1565,9 @@
     "a2843cba215739a30794c6a8e2f30efe",
     "de369a42b8247b63b8773d83de6081e2",
     "4e27c1cd98bcae33219a383a51a79b3d",
-    "22b563af4ae32daa1e957b065eeef205"
+    "22b563af4ae32daa1e957b065eeef205",
+    "7abd4668524f7dbffd760036347feed2",
+    "e7321ac9ced021245eb66ff7190f7ef4"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1605,10 +1607,6 @@
     "美卡指南"
   ],
   "recent_events": [
-    {
-      "ts": 1798441539,
-      "fp": "SeatSpy Review: Is It Worth It"
-    },
     {
       "ts": 1798471754,
       "fp": "漢莎航空曼谷飛慕尼黑商務艙哩程票"
