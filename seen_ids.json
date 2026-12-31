@@ -1607,7 +1607,17 @@
     "a8ba9b7707735e074205ef67181ee1b1",
     "4a176d218a7a4c96f186671872304530",
     "154e43547ce17a0e96a9f966e1eb25c8",
-    "c95cfe6e5486b325439d3994fb870589"
+    "c95cfe6e5486b325439d3994fb870589",
+    "7e4c290a9eb72a6666e9c58a1cec9ee7",
+    "a7916bc027b847ec8636deb21a7eb039",
+    "7f77bc960a37a03f5afa7d5e59a6dd74",
+    "11d2a84add382a4885cea475ca784b35",
+    "f410a31b71882e0262ab6f1f4e833ca4",
+    "7720f348f27c387622de66946ac45d87",
+    "0f5378fce4ec6b04680072c3c2ee33b5",
+    "165b26a2df18a9216e1fe91c98fb89aa",
+    "23a5d822bd236568405ed10d98a729e7",
+    "ba645ed0bdb46ac0ee5f2e3e6e17871c"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1647,10 +1657,6 @@
     "美卡指南"
   ],
   "recent_events": [
-    {
-      "ts": 1798471754,
-      "fp": "漢莎航空曼谷飛慕尼黑商務艙哩程票"
-    },
     {
       "ts": 1798511919,
       "fp": "Negative Bank of America Prefe"
