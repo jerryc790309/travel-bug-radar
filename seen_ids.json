@@ -1569,7 +1569,11 @@
     "7abd4668524f7dbffd760036347feed2",
     "e7321ac9ced021245eb66ff7190f7ef4",
     "56fd1b9b0acbf5e2d2cf8f29d0f8c3b4",
-    "ffb3afc9c13bb8c5ae14be554627b516"
+    "ffb3afc9c13bb8c5ae14be554627b516",
+    "ab28c368434fb32f6fe25a7dd8f3c3fa",
+    "cc7c7cf481e03ccdb25fd3ef9864913d",
+    "ee8a7579d87c5fba330bb9236bf52042",
+    "1b801efbb2b7779fe1c763e375f73149"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1648,6 +1652,10 @@
     {
       "ts": 1798650946,
       "fp": "海灣航空雅典飛馬尼拉商務艙1199歐元"
+    },
+    {
+      "ts": 1798710351,
+      "fp": "IHG贈送ANA聯名會籍5晚定級夜"
     }
   ]
 }
