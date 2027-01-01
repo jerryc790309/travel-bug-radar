@@ -1711,7 +1711,9 @@
     "76adf2a53ae24f9cd7baef1db6c4e3f0",
     "0c5552c25025ee3880cc6aa5bfe22390",
     "1ccb5617f85d71b267304b943b687c65",
-    "ebb2518656bfa1c48f5e48a564c996ce"
+    "ebb2518656bfa1c48f5e48a564c996ce",
+    "0a8d57729d4647836507bbff1abb729c",
+    "b5088a5696210ef92c5a684dd5f71f8a"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1751,10 +1753,6 @@
     "美卡指南"
   ],
   "recent_events": [
-    {
-      "ts": 1798540514,
-      "fp": "溫德姆點數特賣最高加贈100%"
-    },
     {
       "ts": 1798554486,
       "fp": "達美航空歐美商務艙1400美元標錯價"
