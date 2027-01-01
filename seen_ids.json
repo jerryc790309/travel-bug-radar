@@ -1730,7 +1730,13 @@
     "66b133fcf1e35861f47796404931da3c",
     "ff8f2f9537b76703b45ce5ac3ea39dbb",
     "cc76f843f480d8f51a3fda981446e094",
-    "fd88c53c4a56abe1f052a6e1b2c7975f"
+    "fd88c53c4a56abe1f052a6e1b2c7975f",
+    "ccb48087db189cd6efcb4ff431b4ec9c",
+    "60685b9a661a73a18a7878a93530b833",
+    "623275b66959fdae41e6631c05a96d17",
+    "7403c6c480f06131b752e72f396af36c",
+    "ab4446932dfb8476d5fe3609341e4f81",
+    "d60ad53b34fb1032bc0f7639b577d6c9"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1770,10 +1776,6 @@
     "美卡指南"
   ],
   "recent_events": [
-    {
-      "ts": 1798554486,
-      "fp": "達美航空歐美商務艙1400美元標錯價"
-    },
     {
       "ts": 1798557636,
       "fp": "Last Call: Get a Big 40% Boost"
