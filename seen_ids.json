@@ -1708,7 +1708,10 @@
     "5b7e63c0defb46c47542233e4729beab",
     "d8fa8fbc1bd0080967776ee9aab7d25c",
     "176ddbf4e740cc14c5edb6748e9c9fb6",
-    "76adf2a53ae24f9cd7baef1db6c4e3f0"
+    "76adf2a53ae24f9cd7baef1db6c4e3f0",
+    "0c5552c25025ee3880cc6aa5bfe22390",
+    "1ccb5617f85d71b267304b943b687c65",
+    "ebb2518656bfa1c48f5e48a564c996ce"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1787,6 +1790,10 @@
     {
       "ts": 1798771058,
       "fp": "法航荷航新加坡歐洲豪華經濟艙哩程促銷"
+    },
+    {
+      "ts": 1798799616,
+      "fp": "漢莎航空哩程特賣最高加贈60%"
     }
   ]
 }
