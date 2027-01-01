@@ -1679,7 +1679,10 @@
     "4aa10bf89c941788147acf39b5c84dd5",
     "77edf96373a7cc14ea4a03c5918db7ed",
     "dcb66cc4e51eccafab58aa2126138817",
-    "1b6e388bbde2665b06f377e4b65719d7"
+    "1b6e388bbde2665b06f377e4b65719d7",
+    "904d176a7d9e3dfe805aaac8857b9697",
+    "60af49a4e9bfc46463e9c7f28cd77b9b",
+    "d08f556e67bc325818c2b2525bb033bb"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1758,6 +1761,10 @@
     {
       "ts": 1798710351,
       "fp": "IHG贈送ANA聯名會籍5晚定級夜"
+    },
+    {
+      "ts": 1798771058,
+      "fp": "法航荷航新加坡歐洲豪華經濟艙哩程促銷"
     }
   ]
 }
