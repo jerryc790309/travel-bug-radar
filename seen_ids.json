@@ -1736,7 +1736,27 @@
     "623275b66959fdae41e6631c05a96d17",
     "7403c6c480f06131b752e72f396af36c",
     "ab4446932dfb8476d5fe3609341e4f81",
-    "d60ad53b34fb1032bc0f7639b577d6c9"
+    "d60ad53b34fb1032bc0f7639b577d6c9",
+    "b48dfaa0686cb4b07d84f847052f8a5c",
+    "ddfa7055fa020716157ee19c1b20ab5d",
+    "1c96a9d1d8fe1f4d16d68790590f8d6e",
+    "4275386441c88b0cb25281f75a6ae942",
+    "684809d2090a3759c20fd502eae480e8",
+    "3a068b89fdbc7b3809bd48ef7a477c6c",
+    "dc5cbe06a2dac440e5929995fe1352a4",
+    "c75b5a222f87080d060b425a9121e72e",
+    "8545231cf22cc21bcdcdff9acbefb192",
+    "c21c9efb9b6074b6af993208aa38343c",
+    "76bccb87cf579e0c3ddc794b88e9539e",
+    "fda56e83f63cd66d81281be4e4784256",
+    "c71a5f2777e4260d25f433a838afef23",
+    "29e00c203aebc43d82a5f2a456155086",
+    "02852bbe8c90e750b19125808e9ba549",
+    "ee9a6dbe064b94b30729dc9fbbf4b416",
+    "8cf87c387d047657f170f90819d2f5ac",
+    "a25918e761d4e8a6434045dfb526ad97",
+    "a71bef9c4e6de3e3e2b5f857fe4c256d",
+    "7cb3bc1425038fdfc24bdc5e59982e46"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1777,10 +1797,6 @@
   ],
   "recent_events": [
     {
-      "ts": 1798557636,
-      "fp": "Last Call: Get a Big 40% Boost"
-    },
-    {
       "ts": 1798564622,
       "fp": "Iberia’s Christmas Gift To Fre"
     },
@@ -1815,6 +1831,10 @@
     {
       "ts": 1798812222,
       "fp": "ANA與IHG推出會籍配對與雙效福利"
+    },
+    {
+      "ts": 1798821101,
+      "fp": "阿提哈德哥本哈根飛普吉島商務艙1777歐元"
     }
   ]
 }
