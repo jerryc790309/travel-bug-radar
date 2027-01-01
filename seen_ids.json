@@ -1723,7 +1723,14 @@
     "f3f9ef0d42d0479d96540b6858b67965",
     "a92207367f8d075c5aaf5d72cfbb8202",
     "49b39089c1c1dfe7355ac79ab991ff37",
-    "bf4b6ba5be2a7659fa3b61d225db1682"
+    "bf4b6ba5be2a7659fa3b61d225db1682",
+    "c7ba90869c86c66959cbf5324e2e19d4",
+    "ff8016c71b2aa44c78ced6ab51d028ef",
+    "79318c9a3faac3dd1e12d04abf4308bd",
+    "66b133fcf1e35861f47796404931da3c",
+    "ff8f2f9537b76703b45ce5ac3ea39dbb",
+    "cc76f843f480d8f51a3fda981446e094",
+    "fd88c53c4a56abe1f052a6e1b2c7975f"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1802,6 +1809,10 @@
     {
       "ts": 1798799616,
       "fp": "漢莎航空哩程特賣最高加贈60%"
+    },
+    {
+      "ts": 1798812222,
+      "fp": "ANA與IHG推出會籍配對與雙效福利"
     }
   ]
 }
