@@ -1682,7 +1682,11 @@
     "1b6e388bbde2665b06f377e4b65719d7",
     "904d176a7d9e3dfe805aaac8857b9697",
     "60af49a4e9bfc46463e9c7f28cd77b9b",
-    "d08f556e67bc325818c2b2525bb033bb"
+    "d08f556e67bc325818c2b2525bb033bb",
+    "91414c351445e7b4c1381ff203a7582a",
+    "02a92b21361cde617f7de458c05d1b65",
+    "ea4c81dfd73b302cfd2dbca968059189",
+    "8d64db7c77df887d5e471e33f9f11e91"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1722,10 +1726,6 @@
     "美卡指南"
   ],
   "recent_events": [
-    {
-      "ts": 1798511919,
-      "fp": "Negative Bank of America Prefe"
-    },
     {
       "ts": 1798540514,
       "fp": "溫德姆點數特賣最高加贈100%"
