@@ -1851,7 +1851,10 @@
     "c91245c17ab5e444c96b410794e6e1fd",
     "2f5de27933c07bd759fab6c23212b0bd",
     "61aa32ab51146d7069e708fa3632d765",
-    "61dd699bf165c8b393e2e6f07ceaa26e"
+    "61dd699bf165c8b393e2e6f07ceaa26e",
+    "d601e67c59a1818ef5741abffe03529d",
+    "3e462ff6bbbec819e951d59970892c2d",
+    "d3e6d92c6bf35be7e276455b6d1081bc"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1891,10 +1894,6 @@
     "美卡指南"
   ],
   "recent_events": [
-    {
-      "ts": 1798601940,
-      "fp": "希爾頓點數特賣創歷史新高120%加贈"
-    },
     {
       "ts": 1798650869,
       "fp": "肯亞航空Asante會籍配對天合高卡"
