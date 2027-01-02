@@ -1833,7 +1833,9 @@
     "76a8e07344d266b7ef1972fa963b5533",
     "153aaae35a66e224cb6cadd46899c232",
     "a7e54e2b1690342292cd473c51814a16",
-    "918c2b71cfe80525ae87b380eadff84a"
+    "918c2b71cfe80525ae87b380eadff84a",
+    "3e11464bb04d08e63434ebb0e75e20cd",
+    "25dd8c4ca1a9059c8919a6c7f9d5cfbc"
   ],
   "initialized_sources": [
     "AwardWallet Blog",
@@ -1904,6 +1906,10 @@
     {
       "ts": 1798821101,
       "fp": "阿提哈德哥本哈根飛普吉島商務艙1777歐元"
+    },
+    {
+      "ts": 1798850990,
+      "fp": "Visa無限卡直升GHA鈦金至2028"
     }
   ]
 }
